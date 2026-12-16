@@ -96,6 +96,8 @@ CLI에서는 `agent create` / `agent update`의 `--conversation-starters`로 설
 
 도구별 모델, 세션 복원, 스킬, MCP 기능은 [AI 코딩 도구 비교](/providers)를 참고하세요.
 
+기본 모델을 지정한 Codex 에이전트는 `multica agent update --runtime-config`로 기존 `runtime_config`에 `"codex_fallback":{"from":"primary","to":"backup"}`을 추가할 수 있습니다. 다른 키는 유지하고 같은 런타임에서 허용된 두 모델의 ID를 입력하세요. 매번 기본 모델로 시작하며 새 세션에서 작업 전에 Codex가 사용량 한도 또는 과부하를 보고하면 기존 재시도 기회를 사용해 한 번만 전환합니다. `codex_fallback`을 삭제하면 기본값인 비활성 상태로 돌아갑니다.
+
 ## Access 설정
 
 Access는 어떤 멤버가 이 에이전트를 실행할 수 있는지 결정합니다. 실행에는 할당, @멘션, 대화가 포함됩니다.

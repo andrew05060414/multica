@@ -96,6 +96,8 @@ CLI では `agent create` / `agent update` の `--conversation-starters` で設�
 
 サポートするモデル、セッション再開、スキル、MCP の対応はツールごとに異なります。[AI コーディングツール対応表](/providers)を参照してください。
 
+主モデルを指定した Codex エージェントでは、`multica agent update --runtime-config` で既存の `runtime_config` に `"codex_fallback":{"from":"primary","to":"backup"}` を追加できます。他のキーを保持し、同じランタイムで許可されたモデルの ID を指定します。毎回主モデルで開始し、新規セッションで作業開始前に Codex が利用上限または過負荷を報告した場合に限り、既存の再試行枠を使って一度だけ切り替えます。`codex_fallback` を削除すると既定の無効状態に戻ります。
+
 ## Access の設定
 
 Access は、どのメンバーがこのエージェントを実行（割り当て、@メンション、チャット）できるかを決めます。

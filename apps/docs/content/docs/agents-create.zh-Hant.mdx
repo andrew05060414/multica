@@ -96,6 +96,8 @@ CLI 可用 `agent create` / `agent update` 的 `--conversation-starters` 設定�
 
 不同工具支援的模型、會話恢復、skill 和 MCP 能力不同，見[AI 程式設計工具對照](/providers)。
 
+若已為 Codex AI 代理指定主模型，可用 `multica agent update --runtime-config` 在原有 `runtime_config` 中加入 `"codex_fallback":{"from":"primary","to":"backup"}`。保留其他欄位，將兩個模型名稱換成同一執行階段已授權的主模型與備用模型。每次執行都從主模型開始。只有新工作階段在開始工作前收到 Codex 的額度耗盡或過載錯誤，常駐程式才會用現有的一次重試機會切換模型。移除 `codex_fallback` 即可恢復預設的關閉狀態。
+
 ## 設定 Access
 
 Access 決定哪些成員可以執行這名 AI 代理（分配、@提及或對話）：

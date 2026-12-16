@@ -34,6 +34,7 @@ func runUnreceiptedCodexFixture(mode string) {
 			fmt.Printf(`{"id":%d,"result":{"thread":{"id":%q}}}`+"\n", req.ID, thread)
 		case "turn/start":
 			fmt.Printf(`{"id":%d,"result":{}}`+"\n", req.ID)
+			countTurnStart(os.Getenv("CODEX_HOME"))
 			writeScriptRollout(os.Getenv("CODEX_HOME"), thread, mode)
 			emit := func(method, body string) {
 				fmt.Printf(`{"method":%q,"params":{"threadId":%q,%s}}`+"\n", method, thread, body)
@@ -45,6 +46,17 @@ func runUnreceiptedCodexFixture(mode string) {
 			fmt.Printf(`{"id":%d,"result":{}}`+"\n", req.ID)
 		}
 	}
+}
+
+// countTurnStart records each prompt the fixture was asked to run, across
+// processes, so a replay is visible.
+func countTurnStart(home string) {
+	f, err := os.OpenFile(filepath.Join(home, "turns"), os.O_APPEND|os.O_CREATE|os.O_WRONLY, 0o600)
+	if err != nil {
+		panic(err)
+	}
+	defer f.Close()
+	fmt.Fprintln(f, "turn")
 }
 
 func writeScriptRollout(home, thread, mode string) {
@@ -67,15 +79,41 @@ func writeScriptRollout(home, thread, mode string) {
 	}
 	items := func(text string) any { return []map[string]string{{"type": "input_text", "text": text}} }
 
+	const (
+		running    = "Script running with cell ID %s\nWall time 31.0 seconds\nOutput:\n"
+		completed  = "Script completed\nWall time 1.0 seconds\nOutput:\nhost\n"
+		terminated = "Script terminated\nWall time 0.0 seconds\nOutput:\n"
+		direct     = `await tools.exec_command({cmd:"hostname"})`
+		helper     = `await eval(load("run"))("hostname")`
+	)
+	stuck := func(call, cell string) {
+		exec(call, direct, fmt.Sprintf(running, cell))
+		wait(call+"-wait", cell, fmt.Sprintf(running, cell))
+	}
+	// Listing the available tools runs no tool, so it never counts as a result.
+	listing := func() { exec("list", `text(ALL_TOOLS.map(t=>t.name))`, items(completed)) }
+
 	add("session_meta", map[string]any{"id": thread})
 	add("event_msg", map[string]any{"type": "task_started"})
-	exec("c1", `await tools.exec_command({cmd:"hostname"})`, "Script running with cell ID 1\nWall time 31.0 seconds\nOutput:\n")
-	wait("w1", "1", "Script running with cell ID 1\nWall time 61.0 seconds\nOutput:\n")
-	// Listing the available tools runs no tool and must not count as a receipt.
-	exec("c2", `text(ALL_TOOLS.map(t=>t.name))`, items("Script completed\nWall time 0.0 seconds\nOutput:\n"))
-	exec("c3", `await eval(load("run"))("hostname")`, "Script running with cell ID 2\nWall time 5.0 seconds\nOutput:\n")
-	if mode == "one-receipt" {
-		wait("w2", "2", "Script completed\nWall time 1.0 seconds\nOutput:\nhost\n")
+	switch mode {
+	case "no-tool":
+	case "never-returned":
+		stuck("c1", "1")
+		listing()
+		exec("c2", helper, fmt.Sprintf(running, "2"))
+	case "later-result":
+		stuck("c1", "1")
+		exec("c2", helper, fmt.Sprintf(running, "2"))
+		wait("w2", "2", completed)
+	case "stuck-after-result":
+		exec("c1", direct, items(completed))
+		stuck("c2", "2")
+		listing()
+	case "terminated":
+		stuck("c1", "1")
+		wait("w1", "1", terminated)
+	default:
+		panic(mode)
 	}
 
 	dir := filepath.Join(home, "sessions", "2026", "01", "02")
@@ -93,20 +131,33 @@ func TestCodexTurnWithoutToolReceiptIsNotCompleted(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	for mode, want := range map[string]string{"no-receipt": "failed", "one-receipt": "completed"} {
-		t.Run(mode, func(t *testing.T) {
+	for _, tc := range []struct {
+		mode       string
+		unanswered int
+	}{
+		{"no-tool", 0},
+		{"never-returned", 2},
+		{"later-result", 0},
+		{"stuck-after-result", 1},
+		{"terminated", 1},
+	} {
+		t.Run(tc.mode, func(t *testing.T) {
 			dir := t.TempDir()
-			cfg := Config{Logger: slog.Default(), Env: map[string]string{"MULTICA_TEST_CODEX_SCRIPTS": mode, "CODEX_HOME": dir}}
+			cfg := Config{Logger: slog.Default(), Env: map[string]string{"MULTICA_TEST_CODEX_SCRIPTS": tc.mode, "CODEX_HOME": dir}}
 			res, _ := executeFakeCodexCollectingMessagesWithConfig(t, self, cfg, ExecOptions{Cwd: dir, Timeout: 15 * time.Second}, 20*time.Second)
 			t.Logf("status=%s error=%q", res.Status, res.Error)
-			if res.Status != want {
-				t.Fatalf("status = %q, want %q (error %q)", res.Status, want, res.Error)
+			turns, err := os.ReadFile(filepath.Join(dir, "turns"))
+			if err != nil || string(turns) != "turn\n" {
+				t.Errorf("prompt must run exactly once, got %q (%v)", turns, err)
 			}
-			if want != "failed" {
+			if tc.unanswered == 0 {
+				if res.Status != "completed" || res.Error != "" {
+					t.Fatalf("status = %q, want completed (error %q)", res.Status, res.Error)
+				}
 				return
 			}
-			if !strings.Contains(res.Error, "2 tool script(s) still running") {
-				t.Errorf("error = %q", res.Error)
+			if res.Status != "failed" || !strings.Contains(res.Error, fmt.Sprintf("%d tool script(s)", tc.unanswered)) {
+				t.Fatalf("status = %q error = %q, want failed with %d", res.Status, res.Error, tc.unanswered)
 			}
 			// The server auto-retries by reason; commands that may still have
 			// side effects must land in a reason it does not retry.

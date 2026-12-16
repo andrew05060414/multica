@@ -15,8 +15,9 @@ import (
 // answered. The session rollout is the only record of it.
 
 const (
-	codexScriptRunningPrefix   = "Script running with cell ID "
-	codexScriptCompletedPrefix = "Script completed"
+	codexScriptRunningPrefix    = "Script running with cell ID "
+	codexScriptCompletedPrefix  = "Script completed"
+	codexScriptTerminatedPrefix = "Script terminated"
 )
 
 type codexRolloutToolRecord struct {
@@ -32,15 +33,16 @@ type codexRolloutToolRecord struct {
 	} `json:"payload"`
 }
 
-// codexUnreceiptedToolScripts returns how many tool scripts were still running
-// when the latest turn since startTime ended, provided that turn got no
-// completed tool script at all. A turn that received at least one result and
-// left another script behind returns 0: the agent had evidence to work from.
-// A missing or unreadable rollout also returns 0.
-func codexUnreceiptedToolScripts(startTime time.Time, codexHome, threadID string) int {
+// codexUnansweredToolScripts looks at the latest turn since startTime and
+// counts the tool scripts that never returned a result: still running, or
+// terminated by the model. unanswered are those with no tool result from any
+// script started after them, so nothing backs whatever the turn said last.
+// superseded are the rest: the agent got a later result and moved on. A turn
+// that ran no tool has neither, as does a missing or unreadable rollout.
+func codexUnansweredToolScripts(startTime time.Time, codexHome, threadID string) (unanswered, superseded int) {
 	root := codexSessionRoot(codexHome)
 	if root == "" {
-		return 0
+		return 0, 0
 	}
 	var latest string
 	var latestMod time.Time
@@ -54,11 +56,11 @@ func codexUnreceiptedToolScripts(startTime time.Time, codexHome, threadID string
 		}
 	}
 	if latest == "" {
-		return 0
+		return 0, 0
 	}
 	f, err := os.Open(latest)
 	if err != nil {
-		return 0
+		return 0, 0
 	}
 	defer f.Close()
 
@@ -75,16 +77,22 @@ func codexUnreceiptedToolScripts(startTime time.Time, codexHome, threadID string
 			break
 		}
 	}
-	return scripts.unreceipted()
+	return scripts.count()
+}
+
+type codexScript struct {
+	order     int
+	usesTools bool
 }
 
 type codexScriptTracker struct {
-	// execInput and waitCell are keyed by call ID, running by cell ID. The
-	// running value reports whether that script calls a tool.
-	execInput map[string]string
-	waitCell  map[string]string
-	running   map[string]bool
-	completed int
+	// exec and waitCell are keyed by call ID, unreturned by cell ID.
+	exec       map[string]codexScript
+	waitCell   map[string]string
+	unreturned map[string]codexScript
+	started    int
+	// lastReturned is the start order of the newest tool script that returned.
+	lastReturned int
 }
 
 func (s *codexScriptTracker) observe(record codexRolloutToolRecord) {
@@ -96,13 +104,14 @@ func (s *codexScriptTracker) observe(record codexRolloutToolRecord) {
 	if record.Type != "response_item" {
 		return
 	}
-	if s.running == nil {
-		s.execInput, s.waitCell, s.running = map[string]string{}, map[string]string{}, map[string]bool{}
+	if s.exec == nil {
+		s.exec, s.waitCell, s.unreturned = map[string]codexScript{}, map[string]string{}, map[string]codexScript{}
 	}
 	switch p.Type {
 	case "custom_tool_call":
 		if p.Name == "exec" {
-			s.execInput[p.CallID] = p.Input
+			s.started++
+			s.exec[p.CallID] = codexScript{order: s.started, usesTools: codexScriptUsesTools(p.Input)}
 		}
 	case "function_call":
 		if p.Name == "wait" {
@@ -116,38 +125,42 @@ func (s *codexScriptTracker) observe(record codexRolloutToolRecord) {
 	case "custom_tool_call_output", "function_call_output":
 		status := codexScriptStatus(p.Output)
 		cell, stillRunning := strings.CutPrefix(status, codexScriptRunningPrefix)
-		cell = strings.TrimSpace(cell)
-		if input, ok := s.execInput[p.CallID]; ok {
-			usesTools := codexScriptUsesTools(input)
+		if script, ok := s.exec[p.CallID]; ok {
 			if stillRunning {
-				s.running[cell] = usesTools
-			} else if usesTools && strings.HasPrefix(status, codexScriptCompletedPrefix) {
-				s.completed++
+				s.unreturned[strings.TrimSpace(cell)] = script
+			} else {
+				s.returned(script, status)
 			}
-		} else if waited, ok := s.waitCell[p.CallID]; ok && !stillRunning {
-			usesTools, known := s.running[waited]
-			if !known {
-				return
-			}
-			delete(s.running, waited)
-			if usesTools && strings.HasPrefix(status, codexScriptCompletedPrefix) {
-				s.completed++
-			}
+			return
 		}
+		waited := s.waitCell[p.CallID]
+		script, ok := s.unreturned[waited]
+		// A terminated script stays unreturned: nothing came back from it.
+		if !ok || stillRunning || strings.HasPrefix(status, codexScriptTerminatedPrefix) {
+			return
+		}
+		delete(s.unreturned, waited)
+		s.returned(script, status)
 	}
 }
 
-func (s *codexScriptTracker) unreceipted() int {
-	if s.completed > 0 {
-		return 0
+func (s *codexScriptTracker) returned(script codexScript, status string) {
+	if script.usesTools && strings.HasPrefix(status, codexScriptCompletedPrefix) {
+		s.lastReturned = max(s.lastReturned, script.order)
 	}
-	n := 0
-	for _, usesTools := range s.running {
-		if usesTools {
-			n++
+}
+
+func (s *codexScriptTracker) count() (unanswered, superseded int) {
+	for _, script := range s.unreturned {
+		switch {
+		case !script.usesTools:
+		case script.order > s.lastReturned:
+			unanswered++
+		default:
+			superseded++
 		}
 	}
-	return n
+	return unanswered, superseded
 }
 
 // codexScriptUsesTools reports whether a code-mode script calls a tool, either

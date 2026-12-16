@@ -119,6 +119,7 @@
     "quick_create_failed": "Ошибка создания с помощью агента",
     "quick_create_unconfirmed": "Создание с помощью агента не подтверждено",
     "autopilot_paused": "Автопилот приостановлен",
+    "autopilot_run_missed": "Запуск автопилота пропущен",
     "children_done": "Подзадачи завершены",
     "project_owner_joined": "Владелец присоединился к проекту",
     "autopilot_quota_exceeded": "Достигнут лимит запусков Автопилота",

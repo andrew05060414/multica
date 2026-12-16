@@ -41,6 +41,7 @@ export function useTypeLabels(): Record<InboxItemType, string> {
     quick_create_failed: t(($) => $.types.quick_create_failed),
     quick_create_unconfirmed: t(($) => $.types.quick_create_unconfirmed),
     autopilot_paused: t(($) => $.types.autopilot_paused),
+    autopilot_run_missed: t(($) => $.types.autopilot_run_missed),
     autopilot_quota_exceeded: t(($) => $.types.autopilot_quota_exceeded),
     app_tool_calls_quota_exceeded: t(($) => $.types.app_tool_calls_quota_exceeded),
     children_done: t(($) => $.types.children_done),

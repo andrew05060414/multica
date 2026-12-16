@@ -5478,7 +5478,9 @@ func (s *TaskService) CompleteTaskWithTransition(ctx context.Context, taskID pgt
 					// its literal `\n` decoded; formatted output is stored verbatim.
 					// See util.DecodeEscapedAgentOutput for the exact contract.
 					body := util.DecodeEscapedAgentOutput(payload.Output)
-					if task.TriggerCommentID.Valid && isTrivialDoneOutput(body) {
+					if s.quietFinalResponse(ctx, task, body) {
+						// The dispatcher asked for silence and there is nothing to report.
+					} else if task.TriggerCommentID.Valid && isTrivialDoneOutput(body) {
 						slog.Warn("suppressing trivial comment-trigger fallback output",
 							"task_id", util.UUIDToString(task.ID),
 							"issue_id", util.UUIDToString(task.IssueID),

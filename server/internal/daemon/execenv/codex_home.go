@@ -332,15 +332,6 @@ func prepareCodexHomeWithOpts(codexHome string, opts CodexHomeOptions, logger *s
 		return fmt.Errorf("ensure codex sandbox config: %w", err)
 	}
 
-	// Share the host temp directory's capability SID between task homes so the
-	// native Windows sandbox does not re-grant all of %TEMP% for every task; see
-	// codex_windows_temp_sid.go. Only a slower start if it fails.
-	if resolveGOOS(opts.GOOS) == "windows" && policy.Mode == "workspace-write" {
-		if err := seedCodexWindowsTempSIDs(codexHome, sharedHome, os.Getenv("TEMP"), os.Getenv("TMP")); err != nil {
-			logger.Warn("execenv: codex-home temp capability SID seed failed", "error", err)
-		}
-	}
-
 	// Disable Codex native multi-agent inside daemon-managed task sessions
 	// so the parent thread's `turn/completed` is not interpreted as task
 	// completion while spawned subagents are still running. See

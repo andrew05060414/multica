@@ -854,6 +854,32 @@ func (q *Queries) HandInboxReturnToRow(ctx context.Context, arg HandInboxReturnT
 	return err
 }
 
+const hasUnreadAutopilotRunNotice = `-- name: HasUnreadAutopilotRunNotice :one
+SELECT EXISTS (
+    SELECT 1 FROM inbox_item
+    WHERE workspace_id = $1
+      AND recipient_type = 'member' AND recipient_id = $2
+      AND archived = false AND read = false
+      AND type = 'autopilot_run_missed'
+      AND details->>'autopilot_id' = $3::text
+)
+`
+
+type HasUnreadAutopilotRunNoticeParams struct {
+	WorkspaceID pgtype.UUID `json:"workspace_id"`
+	RecipientID pgtype.UUID `json:"recipient_id"`
+	AutopilotID string      `json:"autopilot_id"`
+}
+
+// Keeps a repeating miss (an offline machine, an archived agent) to one unread
+// notice per autopilot and member.
+func (q *Queries) HasUnreadAutopilotRunNotice(ctx context.Context, arg HasUnreadAutopilotRunNoticeParams) (bool, error) {
+	row := q.db.QueryRow(ctx, hasUnreadAutopilotRunNotice, arg.WorkspaceID, arg.RecipientID, arg.AutopilotID)
+	var exists bool
+	err := row.Scan(&exists)
+	return exists, err
+}
+
 const inboxOverflows = `-- name: InboxOverflows :one
 SELECT count(*) > 0 FROM (
     SELECT 1 FROM inbox_item i

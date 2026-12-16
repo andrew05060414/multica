@@ -1325,6 +1325,7 @@ func (s *AutopilotService) SyncRunFromTask(ctx context.Context, task db.AgentTas
 		}
 		s.captureAutopilotRunFailed(autopilot, updatedRun, updatedRun.Source, reason)
 		s.publishRunDone(wsID, updatedRun, "failed")
+		s.notifyRunCutOff(ctx, autopilot, updatedRun, task)
 	}
 }
 
@@ -1420,6 +1421,7 @@ func (s *AutopilotService) settleRunFromDispatchTask(ctx context.Context, run db
 	}
 	s.captureAutopilotRunFailed(autopilot, updatedRun, updatedRun.Source, reason)
 	s.publishRunDone(util.UUIDToString(autopilot.WorkspaceID), updatedRun, "failed")
+	s.notifyRunCutOff(ctx, autopilot, updatedRun, task)
 }
 
 // completeRunFromLinkedIssueTask marks a create_issue run completed once its
@@ -1615,6 +1617,7 @@ func (s *AutopilotService) handleDispatchSkip(ctx context.Context, ap db.Autopil
 	// caught a late readiness regression.
 	s.Queries.UpdateAutopilotLastRunAt(ctx, ap.ID)
 	s.publishRunDone(util.UUIDToString(ap.WorkspaceID), updated, "skipped")
+	s.notifyRunSkipped(ctx, ap, updated, skipErr.code)
 	return run, skipErr.code
 }
 
@@ -1876,6 +1879,7 @@ func (s *AutopilotService) recordSkippedRun(
 	s.Queries.UpdateAutopilotLastRunAt(ctx, autopilot.ID)
 
 	s.publishRunDone(util.UUIDToString(autopilot.WorkspaceID), run, "skipped")
+	s.notifyRunSkipped(ctx, autopilot, run, dispatch.ReasonCode(code.String))
 	return &run, nil
 }
 

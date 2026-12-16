@@ -113,6 +113,7 @@
     "quick_create_failed": "エージェントでの作成に失敗",
     "quick_create_unconfirmed": "エージェントでの作成結果は未確認",
     "autopilot_paused": "自動化を一時停止しました",
+    "autopilot_run_missed": "自動化の実行が漏れました",
     "children_done": "サブタスクがすべて終わりました",
     "project_owner_joined": "オーナーがプロジェクトに参加",
     "autopilot_quota_exceeded": "自動化の実行上限に達しました",

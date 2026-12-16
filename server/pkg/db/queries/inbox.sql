@@ -119,6 +119,18 @@ JOIN selected_ids selected ON selected.id = i.id
 LEFT JOIN issue iss ON iss.id = i.issue_id
 ORDER BY i.created_at DESC, i.id DESC;
 
+-- name: HasUnreadAutopilotRunNotice :one
+-- Keeps a repeating miss (an offline machine, an archived agent) to one unread
+-- notice per autopilot and member.
+SELECT EXISTS (
+    SELECT 1 FROM inbox_item
+    WHERE workspace_id = sqlc.arg('workspace_id')
+      AND recipient_type = 'member' AND recipient_id = sqlc.arg('recipient_id')
+      AND archived = false AND read = false
+      AND type = 'autopilot_run_missed'
+      AND details->>'autopilot_id' = sqlc.arg('autopilot_id')::text
+);
+
 -- name: GetInboxItemInWorkspace :one
 SELECT * FROM inbox_item
 WHERE id = $1 AND workspace_id = $2;

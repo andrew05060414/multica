@@ -26,6 +26,10 @@ func TestMain(m *testing.M) {
 		runFakeOpencodeSteeringHelper(mode)
 		os.Exit(0)
 	}
+	if mode := os.Getenv("MULTICA_TEST_CODEX_SCRIPTS"); mode != "" {
+		runUnreceiptedCodexFixture(mode)
+		os.Exit(0)
+	}
 	if mode := os.Getenv("MULTICA_TEST_CODEX_FALLBACK"); mode != "" {
 		runFallbackCodexFixture(mode)
 		os.Exit(0)

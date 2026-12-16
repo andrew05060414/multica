@@ -8,6 +8,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -314,6 +315,44 @@ func (p *codexProcess) Close() bool {
 	return p.cleanupConfirmed
 }
 
+func buildCodexProcessEnv(extra map[string]string) []string {
+	env := buildEnv(extra)
+	if runtime.GOOS != "windows" {
+		return env
+	}
+
+	// Windows environment names are case-insensitive. Remove every inherited
+	// spelling of TEMP/TMP when the task explicitly supplied them, then append
+	// one canonical entry. Leaving the daemon's original value in the block
+	// alongside a task override makes the child-process result ambiguous.
+	overrides := make(map[string]string, 2)
+	for key, value := range extra {
+		switch strings.ToUpper(key) {
+		case "TEMP":
+			overrides["TEMP"] = value
+		case "TMP":
+			overrides["TMP"] = value
+		}
+	}
+	if len(overrides) == 0 {
+		return env
+	}
+	filtered := env[:0]
+	for _, entry := range env {
+		key, _, _ := strings.Cut(entry, "=")
+		if strings.EqualFold(key, "TEMP") || strings.EqualFold(key, "TMP") {
+			continue
+		}
+		filtered = append(filtered, entry)
+	}
+	for _, key := range []string{"TEMP", "TMP"} {
+		if value, ok := overrides[key]; ok {
+			filtered = append(filtered, key+"="+value)
+		}
+	}
+	return filtered
+}
+
 func (b *codexBackend) spawnCodexProcess(
 	runtimeCmd Command,
 	codexArgs []string,
@@ -373,7 +412,7 @@ func (b *codexBackend) spawnCodexProcess(
 	if opts.Cwd != "" {
 		cmd.Dir = opts.Cwd
 	}
-	cmd.Env = buildEnv(childEnv)
+	cmd.Env = buildCodexProcessEnv(childEnv)
 
 	stdout, err := cmd.StdoutPipe()
 	if err != nil {

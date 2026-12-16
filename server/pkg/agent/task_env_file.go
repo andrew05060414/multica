@@ -171,8 +171,11 @@ func ApplyTaskEnvFileOverlay() error {
 // process: volatile per-task credentials are stripped from the static OS
 // environment (they travel via taskEnvFile instead), TaskEnvFileEnv is set,
 // and temp-directory variables are repointed to sessionTempDir so they outlive
-// Task 1's per-task temp directory cleanup.
-func PreparePooledChildEnv(baseEnv map[string]string, taskEnvFile, sessionTempDir string) map[string]string {
+// Task 1's per-task temp directory cleanup. On Windows Codex also gets TEMP/TMP
+// redirected because its workspace-write sandbox would otherwise scan inherited
+// host temp; other providers keep those variables untouched because MSYS shares
+// its /tmp mount across the user's live processes.
+func PreparePooledChildEnv(baseEnv map[string]string, taskEnvFile, sessionTempDir, provider string) map[string]string {
 	out := make(map[string]string, len(baseEnv)+2)
 	for k, v := range baseEnv {
 		if IsTaskEnvVolatileKey(k) {
@@ -183,7 +186,7 @@ func PreparePooledChildEnv(baseEnv map[string]string, taskEnvFile, sessionTempDi
 	out[TaskEnvFileEnv] = taskEnvFile
 	if sessionTempDir != "" {
 		out["TMPDIR"] = sessionTempDir
-		if runtime.GOOS != "windows" {
+		if runtime.GOOS != "windows" || strings.EqualFold(provider, "codex") {
 			out["TMP"] = sessionTempDir
 			out["TEMP"] = sessionTempDir
 		} else if _, hasClaudeTmp := out["CLAUDE_CODE_TMPDIR"]; hasClaudeTmp {
@@ -214,5 +217,5 @@ func prepareWarmSessionDir(provider string, env map[string]string) (sessionDir, 
 		_ = os.RemoveAll(sessionDir)
 		return "", "", nil, fmt.Errorf("write warm %s task env overlay: %w", provider, err)
 	}
-	return sessionDir, taskEnvFile, PreparePooledChildEnv(env, taskEnvFile, sessionTempDir), nil
+	return sessionDir, taskEnvFile, PreparePooledChildEnv(env, taskEnvFile, sessionTempDir, provider), nil
 }

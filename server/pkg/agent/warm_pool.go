@@ -68,6 +68,8 @@ type WarmSessionPoolConfig struct {
 //     never stored in the pooled process's static environment; they travel via a
 //     0o600 per-session overlay file that is atomically cleared before parking.
 //   - Unhealthy, cancelled, timed-out, or errored turns are never parked.
+//   - On Windows, Codex TEMP/TMP point at the pooled session temp directory;
+//     one-shot Codex tasks use their locked per-task temp directory instead.
 type WarmSessionPool struct {
 	idleTTL time.Duration
 	maxIdle int

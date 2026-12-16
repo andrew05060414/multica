@@ -41,6 +41,8 @@ func TestCodexShellEnvAllowlistUsesExactTaskAndSafeInheritedNames(t *testing.T) 
 		"APPDATA=C:\\Users\\test\\AppData\\Roaming",
 		"LOCALAPPDATA=C:\\Users\\test\\AppData\\Local",
 		"LANG=en_US.UTF-8",
+		"TEMP=C:\\Users\\test\\AppData\\Local\\Temp\\multica-task-abc",
+		"TMP=C:\\Users\\test\\AppData\\Local\\Temp\\multica-task-abc",
 		"HTTPS_PROXY=http://proxy.example",
 		"SSL_CERT_FILE=/etc/ssl/cert.pem",
 		"SDKROOT=/opt/sdk",
@@ -77,6 +79,8 @@ func TestCodexShellEnvAllowlistUsesExactTaskAndSafeInheritedNames(t *testing.T) 
 		"SDKROOT",
 		"SSL_CERT_FILE",
 		"SystemRoot",
+		"TEMP",
+		"TMP",
 		"USERPROFILE",
 	}
 	if !reflect.DeepEqual(got, want) {

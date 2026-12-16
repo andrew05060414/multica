@@ -119,6 +119,23 @@ func (p *fakeWarmProc) Close() bool {
 	return true
 }
 
+func TestWarmSessionFingerprintIgnoresPerTaskTemp(t *testing.T) {
+	base := WarmSessionFingerprintInput{
+		Provider:   "codex",
+		Executable: "codex.exe",
+		Env: map[string]string{
+			"TEMP": "C:\\\\task\\\\one",
+			"TMP":  "C:\\\\task\\\\one",
+		},
+	}
+	want := computeWarmSessionFingerprint(base)
+	changed := base
+	changed.Env = map[string]string{"TEMP": "C:\\\\task\\\\two", "TMP": "C:\\\\task\\\\two"}
+	if got := computeWarmSessionFingerprint(changed); got != want {
+		t.Fatal("per-task temp paths should not invalidate a warm process that uses its session temp directory")
+	}
+}
+
 func TestWarmSessionPoolLifecycle(t *testing.T) {
 	t.Parallel()
 

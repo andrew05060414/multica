@@ -250,11 +250,15 @@ func taskMulticaEnvironment(task Task, provider, agentName, token, configRoot, w
 	// in the first process, and every live MSYS process of this user shares
 	// that mount table — whichever provider started it. A task-private TMP/TEMP
 	// would pin /tmp to a directory this daemon deletes when that task ends,
-	// breaking /tmp for every later task (#8824). So on Windows no task
-	// overrides TMP/TEMP; they inherit the daemon user's host temp, and only
-	// TMPDIR stays task-private.
-	delete(env, "TMP")
-	delete(env, "TEMP")
+	// breaking /tmp for every later task (#8824). Codex itself needs these
+	// variables redirected because its Windows workspace-write sandbox otherwise
+	// walks the inherited host temp tree before starting shell commands. Ordinary
+	// Codex app-server runs do not start MSYS shell commands. Other providers
+	// inherit host TMP/TEMP, and every Windows task keeps its task-private TMPDIR.
+	if provider != "codex" {
+		delete(env, "TMP")
+		delete(env, "TEMP")
+	}
 	if provider == "claude" {
 		// Claude Code reads CLAUDE_CODE_TMPDIR for its own temp files; default
 		// it to the task dir so they stay private, unless the user set it.

@@ -39,6 +39,10 @@ func runFallbackCodexFixture(mode string) {
 			emit := func(method, body string) {
 				fmt.Printf(`{"method":%q,"params":{"threadId":%q,%s}}`+"\n", method, model, body)
 			}
+			if mode == "quota" {
+				emit("thread/name/updated", `"threadName":"review"`)
+				emit("warning", "\"message\":\"Model metadata for `primary` not found. Defaulting to fallback metadata; this can degrade performance and cause issues.\"")
+			}
 			emit("turn/started", `"turn":{"id":"t"}`)
 			if model == "backup" && mode != "exhausted" {
 				emit("item/completed", `"item":{"type":"agentMessage","id":"msg","text":"ok"}`)
@@ -47,9 +51,18 @@ func runFallbackCodexFixture(mode string) {
 			}
 			code := "usageLimitExceeded"
 			switch mode {
+			case "wrong-turn":
+				emit("error", `"turnId":"other","willRetry":false,"error":{"codexErrorInfo":"usageLimitExceeded"}`)
+			case "wrong-item":
+				emit("item/completed", `"turnId":"other","item":{"type":"userMessage"}`)
+			case "malformed-id":
+				fmt.Println(`{"id":42}`)
+			case "mixed":
+				emit("error", `"turnId":"t","willRetry":false,"error":{"codexErrorInfo":"serverOverloaded"}`)
 			case "quota":
 				emit("item/completed", `"turnId":"t","item":{"type":"userMessage","id":"user"}`)
 				emit("error", `"turnId":"t","willRetry":false,"error":{"message":"usage limit","codexErrorInfo":"usageLimitExceeded"}`)
+				emit("thread/readState/changed", `"readState":{"firstUnread":{"turnId":"t","type":"turn"}}`)
 			case "malformed":
 				fmt.Println(`{"method":"item/started"`)
 			case "summary":
@@ -83,7 +96,7 @@ func TestCodexFallback(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	for _, mode := range []string{"quota", "overload", "exhausted", "disabled", "resume", "tool", "unknown", "text", "denied", "interrupted", "malformed", "summary", "budget", "unreaped"} {
+	for _, mode := range []string{"quota", "overload", "exhausted", "disabled", "resume", "tool", "unknown", "text", "denied", "interrupted", "malformed", "summary", "budget", "unreaped", "wrong-turn", "wrong-item", "mixed", "malformed-id"} {
 		t.Run(mode, func(t *testing.T) {
 			if mode == "unreaped" {
 				codexCleanupConfirmationOverride.Store(-1)

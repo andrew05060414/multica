@@ -246,6 +246,7 @@ func (h *Handler) issueJWT(user db.User) (string, error) {
 // event fires on that edge, covering both the verification-code and Google
 // OAuth entry points.
 func (h *Handler) findOrCreateUser(ctx context.Context, email string) (user db.User, isNew bool, err error) {
+	email = canonicalLoginEmail(email)
 	if auth.IsTemporarilyDisabledUserEmail(email) {
 		return db.User{}, false, auth.ErrTemporarilyDisabledUser
 	}
@@ -1021,4 +1022,25 @@ func (h *Handler) UpdateMe(w http.ResponseWriter, r *http.Request) {
 	}
 
 	writeJSON(w, http.StatusOK, h.userToResponse(updatedUser))
+}
+
+
+// canonicalLoginEmail maps alias login emails onto one primary account.
+// Self-host patch: LOGIN_EMAIL_ALIASES="alias@x.com=primary@y.com,alias2@z.com=primary@y.com".
+// Applies to both Google OAuth and verification-code login because both
+// resolve the account through findOrCreateUser.
+func canonicalLoginEmail(email string) string {
+	email = strings.ToLower(strings.TrimSpace(email))
+	for _, pair := range strings.Split(os.Getenv("LOGIN_EMAIL_ALIASES"), ",") {
+		alias, primary, ok := strings.Cut(pair, "=")
+		if !ok {
+			continue
+		}
+		if strings.ToLower(strings.TrimSpace(alias)) == email {
+			if p := strings.ToLower(strings.TrimSpace(primary)); p != "" {
+				return p
+			}
+		}
+	}
+	return email
 }

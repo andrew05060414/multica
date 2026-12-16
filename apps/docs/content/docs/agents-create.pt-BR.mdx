@@ -96,6 +96,8 @@ Cada runtime já corresponde a uma ferramenta de código com IA. Depois de escol
 
 As ferramentas diferem em modelos suportados, retomada de sessão, skills e recursos de MCP — consulte [Comparação de ferramentas de código com IA](/providers).
 
+Para um agente Codex com modelo principal definido, adicione `"codex_fallback":{"from":"primary","to":"backup"}` ao `runtime_config` com `multica agent update --runtime-config`. Preserve as outras chaves e indique dois modelos autorizados no mesmo runtime. Cada execução começa com o modelo principal. Se o Codex informar limite de uso ou sobrecarga antes de qualquer trabalho em uma nova sessão, o daemon pode usar a única tentativa adicional para trocar de modelo. Remova `codex_fallback` para voltar ao padrão desativado.
+
 ## Acesso
 
 O **Acesso** decide quais membros podem executar este agente (atribuir, mencionar com `@` ou conversar no chat):

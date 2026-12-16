@@ -965,6 +965,7 @@ func isCodexBareTomlKey(s string) bool {
 }
 
 func (b *codexBackend) Execute(ctx context.Context, prompt string, opts ExecOptions) (*Session, error) {
+	started := time.Now()
 	firstSession, err := b.executeOnce(ctx, prompt, opts, 1)
 	if err != nil {
 		return nil, err
@@ -1053,6 +1054,18 @@ func (b *codexBackend) Execute(ctx context.Context, prompt string, opts ExecOpti
 			}
 			retryReason := ""
 			switch {
+			case attempt == 1 && holdingPins && result.codexFallbackReason != "" && ctx.Err() == nil:
+				if opts.Timeout > 0 {
+					attemptOpts.Timeout = opts.Timeout - time.Since(started)
+					if attemptOpts.Timeout <= 0 {
+						break
+					}
+				}
+				attemptOpts.Model = opts.CodexFallbackModel
+				attemptOpts.CodexFallbackModel = ""
+				b.cfg.Logger.Warn("codex switching model", "task_id", b.cfg.TaskID,
+					"reason", result.codexFallbackReason, "from", opts.Model, "to", attemptOpts.Model)
+				continue
 			case result.codexInitializeRetrySafe:
 				retryReason = "initialize"
 			case result.codexStartupRefreshRetrySafe:
@@ -1560,7 +1573,14 @@ func (b *codexBackend) executeOnce(ctx context.Context, prompt string, opts Exec
 				finalError = "execution cancelled"
 			}
 		}
+		c.hookMu.Lock()
+		c.fallbackGuard = nil
+		if attempt == 1 && opts.CodexFallbackModel != "" && opts.Model != "" &&
+			opts.CodexFallbackModel != opts.Model && !resumed && !opts.ResumeExpected && opts.ResumeSessionID == "" {
+			c.fallbackGuard = &codexFallbackGuard{threadID: threadID}
+		}
 		turnNotificationGate.arm()
+		c.hookMu.Unlock()
 		_, err := c.request(runCtx, "turn/start", turnParams)
 		if err != nil {
 			if runCtx.Err() != nil {
@@ -1860,7 +1880,15 @@ func (b *codexBackend) executeOnce(ctx context.Context, prompt string, opts Exec
 			}
 		}
 
+		var fallbackReason string
+		if opts.CodexFallbackModel != "" && finalStatus == "failed" && finalOutput == "" && len(usageMap) == 0 &&
+			err == nil && processExitErr == nil && cleanupConfirmed && proc.cmd.ProcessState.Success() &&
+			c.getProcessErr() == errCodexProcessExited && !guardianRateLimitTripped.Load() &&
+			timeoutDiagnostic.Kind == codexTimeoutNone && runCtx.Err() == nil {
+			fallbackReason = c.fallbackReason()
+		}
 		resCh <- Result{
+			codexFallbackReason:          fallbackReason,
 			Status:                       finalStatus,
 			Output:                       finalOutput,
 			Error:                        finalError,
@@ -1873,6 +1901,11 @@ func (b *codexBackend) executeOnce(ctx context.Context, prompt string, opts Exec
 	}()
 
 	supplement := func(supplementCtx context.Context, instruction string) error {
+		c.hookMu.Lock()
+		if c.fallbackGuard != nil {
+			c.fallbackGuard.blocked = true
+		}
+		c.hookMu.Unlock()
 		return supplementCodexTurn(supplementCtx, c, instruction)
 	}
 	supplementReady := func() bool {
@@ -2534,6 +2567,7 @@ type codexClient struct {
 	// hookMu serializes turn-state attachment/detachment on pooled warm clients
 	// against the persistent stdout reader goroutine's notification dispatch.
 	hookMu                 sync.Mutex
+	fallbackGuard          *codexFallbackGuard
 	nextID                 int
 	pending                map[int]*pendingRPC
 	processDone            chan struct{}
@@ -3066,7 +3100,12 @@ func isCodexTransportError(err error) bool {
 
 func (c *codexClient) handleLine(line string) {
 	var raw map[string]json.RawMessage
-	if err := json.Unmarshal([]byte(line), &raw); err != nil {
+	if err := json.Unmarshal([]byte(line), &raw); err != nil || raw["method"] == nil && raw["id"] == nil {
+		c.hookMu.Lock()
+		if c.fallbackGuard != nil {
+			c.fallbackGuard.blocked = true
+		}
+		c.hookMu.Unlock()
 		return
 	}
 
@@ -3083,6 +3122,9 @@ func (c *codexClient) handleLine(line string) {
 		// Server request (has id + method)
 		if _, hasMethod := raw["method"]; hasMethod {
 			c.hookMu.Lock()
+			if c.fallbackGuard != nil {
+				c.fallbackGuard.blocked = true
+			}
 			c.handleServerRequest(raw)
 			c.hookMu.Unlock()
 			return
@@ -3200,6 +3242,9 @@ func (c *codexClient) handleNotification(raw map[string]json.RawMessage) {
 	var params map[string]any
 	if p, ok := raw["params"]; ok {
 		_ = json.Unmarshal(p, &params)
+	}
+	if c.fallbackGuard != nil {
+		c.fallbackGuard.observe(method, params)
 	}
 	// Rate limits belong to the account, not to a thread or turn, so they are
 	// read before the thread filter and the current-turn gate. The

@@ -96,6 +96,8 @@ Each runtime already maps to one AI coding tool. After picking a runtime, you ca
 
 Tools differ in supported models, session resume, skills, and MCP capabilities — see [AI coding tools comparison](/providers).
 
+For a Codex agent with an explicit primary model, add `"codex_fallback":{"from":"primary","to":"backup"}` to `runtime_config` with `multica agent update --runtime-config`. Preserve the other keys and replace both IDs with models authorized on the same runtime. The daemon can use its one retry on a fresh session if Codex reports a usage limit or overload before any work. Each run starts with the primary. Remove `codex_fallback` to disable it (the default).
+
 ## Access
 
 Access decides which members can run this agent (assign, @-mention, or chat):

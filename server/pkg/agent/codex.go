@@ -1922,15 +1922,18 @@ func (b *codexBackend) executeOnce(ctx context.Context, prompt string, opts Exec
 			finalError = codexGuardianRateLimitError
 		}
 
-		// "completed" only says the model stopped talking. If no tool script of
-		// this turn ever returned, fail the run before the process is parked so
+		// "completed" only says the model stopped talking. If its last tool
+		// scripts never returned, fail the run before the process is parked so
 		// the commands still in flight go down with it. Not retried here or by
 		// the server: they may already have had side effects.
 		if finalStatus == "completed" {
-			if n := codexUnreceiptedToolScripts(startTime, strings.TrimSpace(b.cfg.Env["CODEX_HOME"]), threadID); n > 0 {
+			unanswered, superseded := codexUnansweredToolScripts(startTime, strings.TrimSpace(b.cfg.Env["CODEX_HOME"]), threadID)
+			if unanswered > 0 {
 				finalStatus = "failed"
-				finalError = fmt.Sprintf("codex ended the turn before any tool call returned a result (%d tool script(s) still running); the work is unverified and those commands may still have side effects", n)
-				b.cfg.Logger.Warn("codex turn ended without a tool receipt", "task_id", b.cfg.TaskID, "thread_id", threadID, "running_scripts", n)
+				finalError = fmt.Sprintf("codex ended the turn with %d tool script(s) that never returned a result and no later tool result; the work is unverified and those commands may still have side effects", unanswered)
+			}
+			if unanswered > 0 || superseded > 0 {
+				b.cfg.Logger.Warn("codex tool scripts without a result", "task_id", b.cfg.TaskID, "thread_id", threadID, "unanswered", unanswered, "superseded", superseded)
 			}
 		}
 

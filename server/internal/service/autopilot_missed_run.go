@@ -85,17 +85,7 @@ func (s *AutopilotService) notifyRunMissed(ctx context.Context, ap db.Autopilot,
 		"reason":          reason,
 	})
 	for _, r := range recipients {
-		unread, err := s.Queries.HasUnreadAutopilotRunNotice(ctx, db.HasUnreadAutopilotRunNoticeParams{
-			WorkspaceID: ap.WorkspaceID,
-			RecipientID: r.ID,
-			AutopilotID: autopilotID,
-		})
-		if err != nil {
-			fail("check unread", err)
-		} else if unread {
-			continue
-		}
-		if _, _, err := inbox.Deliver(ctx, s.Queries, s.Bus, inbox.Notification{Params: db.CreateInboxItemParams{
+		if err := s.deliverRunNoticeOnce(ctx, autopilotID, db.CreateInboxItemParams{
 			ID:            dbid.NewV7(),
 			WorkspaceID:   ap.WorkspaceID,
 			RecipientType: r.Type,
@@ -107,8 +97,46 @@ func (s *AutopilotService) notifyRunMissed(ctx context.Context, ap db.Autopilot,
 			Body:          util.StrToText(body),
 			ActorType:     util.StrToText("system"),
 			Details:       details,
-		}}); err != nil {
-			fail("inbox write", err)
+		}); err != nil {
+			fail("deliver", err)
 		}
 	}
+}
+
+// deliverRunNoticeOnce writes the notice unless the member still has an unread
+// one for this autopilot. The advisory lock makes concurrent misses take turns,
+// across server instances too, so each later one sees the committed row. When
+// the check fails, nothing is written.
+func (s *AutopilotService) deliverRunNoticeOnce(ctx context.Context, autopilotID string, notice db.CreateInboxItemParams) error {
+	tx, err := s.TxStarter.Begin(ctx)
+	if err != nil {
+		return fmt.Errorf("begin: %w", err)
+	}
+	defer tx.Rollback(ctx)
+	qtx := s.Queries.WithTx(tx)
+
+	key := "autopilot_run_notice:" + autopilotID + ":" + util.UUIDToString(notice.RecipientID)
+	if err := qtx.LockIssueDuplicateKey(ctx, key); err != nil {
+		return fmt.Errorf("lock: %w", err)
+	}
+	unread, err := qtx.HasUnreadAutopilotRunNotice(ctx, db.HasUnreadAutopilotRunNoticeParams{
+		WorkspaceID: notice.WorkspaceID,
+		RecipientID: notice.RecipientID,
+		AutopilotID: autopilotID,
+	})
+	if err != nil {
+		return fmt.Errorf("check unread: %w", err)
+	}
+	if unread {
+		return nil
+	}
+	var pending inbox.Deferred
+	if _, _, err := inbox.Deliver(ctx, qtx, &pending, inbox.Notification{Params: notice}); err != nil {
+		return fmt.Errorf("inbox write: %w", err)
+	}
+	if err := tx.Commit(ctx); err != nil {
+		return fmt.Errorf("commit: %w", err)
+	}
+	pending.Flush(s.Bus)
+	return nil
 }

@@ -3100,13 +3100,20 @@ func isCodexTransportError(err error) bool {
 
 func (c *codexClient) handleLine(line string) {
 	var raw map[string]json.RawMessage
-	if err := json.Unmarshal([]byte(line), &raw); err != nil || raw["method"] == nil && raw["id"] == nil {
+	err := json.Unmarshal([]byte(line), &raw)
+	// An ambiguous envelope must not hide activity from the replay guard.
+	// Keep normal RPC dispatch unchanged for compatibility.
+	isCall := raw["method"] != nil && raw["result"] == nil && raw["error"] == nil
+	isReply := raw["method"] == nil && raw["id"] != nil && (raw["result"] != nil) != (raw["error"] != nil)
+	if err != nil || (!isCall && !isReply) {
 		c.hookMu.Lock()
 		if c.fallbackGuard != nil {
 			c.fallbackGuard.blocked = true
 		}
 		c.hookMu.Unlock()
-		return
+		if err != nil {
+			return
+		}
 	}
 
 	// Check if it's a response to our request

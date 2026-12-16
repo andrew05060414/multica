@@ -1,6 +1,31 @@
 package daemon
 
-import "testing"
+import (
+	"testing"
+
+	"github.com/multica-ai/multica/server/pkg/agent"
+)
+
+func TestCodexFallbackRuntimeCoverage(t *testing.T) {
+	task := Task{Agent: &AgentData{Model: "primary", RuntimeConfig: []byte(`{"codex_fallback":{"from":"primary","to":"backup"}}`)}}
+	providers := append([]string{}, agent.SupportedTypes...)
+	for _, rt := range agent.BuiltinRuntimes {
+		providers = append(providers, rt.ID)
+	}
+	for _, provider := range providers {
+		t.Run(provider, func(t *testing.T) {
+			backend, err := agent.ResolveBackend(provider, agent.Config{})
+			if err != nil || backend == nil {
+				t.Fatalf("resolve %s: %v", provider, err)
+			}
+			family, ok := agent.RuntimeProtocolFamily(provider)
+			got := codexFallbackModel(task, provider, "primary")
+			if !ok || (got == "backup") != (family == "codex") {
+				t.Fatalf("family %s got %q", family, got)
+			}
+		})
+	}
+}
 
 func TestCodexFallbackModel(t *testing.T) {
 	const valid = `{"other":true,"codex_fallback":{"from":"primary","to":"group/backup"}}`

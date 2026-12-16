@@ -570,9 +570,10 @@ func TestTaskMulticaEnvironmentIncludesPrivateConfigRoot(t *testing.T) {
 		"TEMP":                         "/task/tmp",
 	}
 	if runtime.GOOS == "windows" {
-		// Windows tasks inherit host TMP/TEMP; see TestTaskMulticaEnvironmentTempPolicy.
-		delete(want, "TMP")
-		delete(want, "TEMP")
+		// The task is Codex, which gets private TEMP/TMP for its native sandbox.
+		// Other providers inherit host values; see TestTaskMulticaEnvironmentTempPolicy.
+		want["TMP"] = "/task/tmp"
+		want["TEMP"] = "/task/tmp"
 	}
 	if !maps.Equal(env, want) {
 		t.Fatalf("taskMulticaEnvironment() = %#v, want %#v", env, want)
@@ -641,9 +642,15 @@ func TestTaskMulticaEnvironmentTempPolicy(t *testing.T) {
 				t.Fatalf("TMPDIR = %q, want private task temp", env["TMPDIR"])
 			}
 			if runtime.GOOS == "windows" {
-				// Every provider can start Git Bash, whose /tmp mount is shared.
+				// Codex needs a per-task Windows temp root before its first sandboxed
+				// command. Other providers retain the host mapping because MSYS shares
+				// its /tmp mount across live processes for this user.
 				for _, key := range []string{"TMP", "TEMP"} {
-					if _, overridden := env[key]; overridden {
+					if provider == "codex" {
+						if env[key] != "/task/tmp" {
+							t.Errorf("Codex %s = %q, want private task temp", key, env[key])
+						}
+					} else if _, overridden := env[key]; overridden {
 						t.Errorf("%s must inherit the host path for Git Bash's shared /tmp", key)
 					}
 				}

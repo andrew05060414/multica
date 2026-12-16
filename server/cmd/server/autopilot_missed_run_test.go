@@ -3,10 +3,13 @@ package main
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"strings"
 	"testing"
 
+	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgtype"
+	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/multica-ai/multica/server/internal/events"
 	"github.com/multica-ai/multica/server/internal/service"
 	dbfx "github.com/multica-ai/multica/server/internal/testutil"
@@ -88,6 +91,63 @@ func TestAutopilotMissedRunAlertsWithoutReplay(t *testing.T) {
 		}
 	})
 
+	t.Run("concurrent skips share one notice", func(t *testing.T) {
+		ap, trigger, _ := newAutopilot(t, "Missed run concurrent", "offline")
+		for round := 1; round <= 5; round++ {
+			start := make(chan struct{})
+			errs := make(chan error, 12)
+			for range cap(errs) {
+				go func() {
+					<-start
+					_, err := autopilotSvc.DispatchAutopilot(ctx, ap, trigger, "schedule", nil)
+					errs <- err
+				}()
+			}
+			close(start)
+			for range cap(errs) {
+				if err := <-errs; err != nil {
+					t.Fatalf("DispatchAutopilot: %v", err)
+				}
+			}
+			if got := notices(t, ap); got != 1 {
+				t.Fatalf("round %d: unread notices = %d, want 1", round, got)
+			}
+			fixture.Exec(t, "DELETE FROM inbox_item WHERE details->>'autopilot_id' = $1", util.UUIDToString(ap.ID))
+		}
+	})
+
+	t.Run("failed unread check sends nothing", func(t *testing.T) {
+		ap, trigger, _ := newAutopilot(t, "Missed run broken check", "offline")
+		broken := brokenUnreadCheck{testPool}
+		svc := service.NewAutopilotService(db.New(broken), broken, bus, taskSvc)
+		run, err := svc.DispatchAutopilot(ctx, ap, trigger, "schedule", nil)
+		if err != nil || run.Status != "skipped" {
+			t.Fatalf("DispatchAutopilot = %v, %v, want a skipped run", run, err)
+		}
+		if got := notices(t, ap); got != 0 {
+			t.Fatalf("notices without a working unread check = %d, want 0", got)
+		}
+	})
+
+	t.Run("skip keeps its reason code", func(t *testing.T) {
+		ap, trigger, _ := newAutopilot(t, "Missed run reason code", "offline")
+		delivery := parseUUID(fixture.Insert(t, "webhook_delivery", dbfx.Cols{
+			"workspace_id": testWorkspaceID, "autopilot_id": ap.ID, "trigger_id": trigger, "provider": "generic",
+		}))
+		webhook, err := autopilotSvc.AdmitAutopilotWebhookDelivery(ctx, ap, trigger, nil, delivery)
+		if err != nil {
+			t.Fatalf("AdmitAutopilotWebhookDelivery: %v", err)
+		}
+		for path, run := range map[string]*db.AutopilotRun{
+			"schedule": dispatch(t, ap, trigger, "schedule"),
+			"webhook":  webhook,
+		} {
+			if run.ReasonCode.String != "runtime_offline" {
+				t.Errorf("%s run reason_code = %q, want runtime_offline", path, run.ReasonCode.String)
+			}
+		}
+	})
+
 	for _, tc := range []struct {
 		name, failureReason string
 		want                int
@@ -111,6 +171,38 @@ func TestAutopilotMissedRunAlertsWithoutReplay(t *testing.T) {
 		})
 	}
 }
+
+// brokenUnreadCheck is the test database with the unread-notice lookup failing,
+// inside a transaction or not.
+type brokenUnreadCheck struct{ *pgxpool.Pool }
+
+func (b brokenUnreadCheck) QueryRow(ctx context.Context, sql string, args ...any) pgx.Row {
+	return unreadCheckRow(ctx, b.Pool, sql, args)
+}
+
+func (b brokenUnreadCheck) Begin(ctx context.Context) (pgx.Tx, error) {
+	tx, err := b.Pool.Begin(ctx)
+	return brokenUnreadCheckTx{tx}, err
+}
+
+type brokenUnreadCheckTx struct{ pgx.Tx }
+
+func (b brokenUnreadCheckTx) QueryRow(ctx context.Context, sql string, args ...any) pgx.Row {
+	return unreadCheckRow(ctx, b.Tx, sql, args)
+}
+
+func unreadCheckRow(ctx context.Context, q interface {
+	QueryRow(context.Context, string, ...any) pgx.Row
+}, sql string, args []any) pgx.Row {
+	if strings.Contains(sql, "HasUnreadAutopilotRunNotice") {
+		return failedRow{}
+	}
+	return q.QueryRow(ctx, sql, args...)
+}
+
+type failedRow struct{}
+
+func (failedRow) Scan(...any) error { return errors.New("unread check unavailable") }
 
 // Only a dispatcher's /quiet together with a bare NO_ACTION answer keeps the
 // final output off the issue; the run still keeps it.

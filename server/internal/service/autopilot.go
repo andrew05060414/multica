@@ -224,9 +224,8 @@ func (s *AutopilotService) AdmitAutopilotWebhookDelivery(
 	}
 
 	// Webhook admission has no member actor → the automation principal is this
-	// trigger's created_by (MUL-6951; see ResolveAutopilotTriggerPrincipal); the
-	// per-run reason code is not surfaced to a human here, so it is dropped.
-	if reason, _, skip := s.shouldSkipDispatch(ctx, autopilot, pgtype.UUID{}, triggerID); skip {
+	// trigger's created_by (MUL-6951; see ResolveAutopilotTriggerPrincipal).
+	if reason, code, skip := s.shouldSkipDispatch(ctx, autopilot, pgtype.UUID{}, triggerID); skip {
 		run, err := s.recordSkippedRun(
 			ctx,
 			autopilot,
@@ -236,6 +235,7 @@ func (s *AutopilotService) AdmitAutopilotWebhookDelivery(
 			pgtype.Timestamptz{},
 			deliveryID,
 			reason,
+			code,
 		)
 		if err != nil {
 			return s.recoverConcurrentWebhookAdmission(
@@ -616,7 +616,7 @@ func (s *AutopilotService) dispatchAutopilot(
 	metering autopilotRunMetering,
 ) (*db.AutopilotRun, dispatch.ReasonCode, error) {
 	if reason, code, skip := s.shouldSkipDispatch(ctx, autopilot, actorUserID, triggerID); skip {
-		run, err := s.recordSkippedRun(ctx, autopilot, triggerID, source, payload, plannedAt, webhookDeliveryID, reason)
+		run, err := s.recordSkippedRun(ctx, autopilot, triggerID, source, payload, plannedAt, webhookDeliveryID, reason, code)
 		return run, code, err
 	}
 

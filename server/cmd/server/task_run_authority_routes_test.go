@@ -225,6 +225,7 @@ func TestEveryMembershipRouteRefusesTaskTokens(t *testing.T) {
 	})
 	params := map[string]string{
 		"id": db.WorkspaceID, "memberId": f.memberBRow, "invitationId": invitationInWorkspace, "linkId": uuid.NewString(),
+		"keyId": uuid.NewString(), "grantId": uuid.NewString(),
 	}
 	userScopedParams := map[string]string{"id": invitationForOwner}
 
@@ -234,7 +235,7 @@ func TestEveryMembershipRouteRefusesTaskTokens(t *testing.T) {
 		"GET /api/workspaces/{id}/invitations": "pending invitations are visible to every member",
 	}
 	workspaceRoute := func(pattern string) bool {
-		for _, prefix := range []string{"/members", "/invitations", "/share-links", "/leave"} {
+		for _, prefix := range []string{"/members", "/associates", "/invitations", "/share-links", "/leave"} {
 			if strings.HasPrefix(pattern, "/api/workspaces/{id}"+prefix) {
 				return true
 			}

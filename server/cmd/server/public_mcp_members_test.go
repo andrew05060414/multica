@@ -64,8 +64,8 @@ func TestPublicMCPListMembersAssignmentAndVisibility(t *testing.T) {
 	bus := events.New()
 	registerActivityListeners(bus, db.New(testPool))
 	var (
-		eventsMu     sync.Mutex
-		updatedEvts  []map[string]any
+		eventsMu    sync.Mutex
+		updatedEvts []map[string]any
 	)
 	bus.Subscribe(protocol.EventIssueUpdated, func(e events.Event) {
 		if payload, ok := e.Payload.(map[string]any); ok {

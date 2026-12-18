@@ -17,7 +17,7 @@ SET consumed_at = now()
 WHERE code_hash = $1
   AND consumed_at IS NULL
   AND expires_at > now()
-RETURNING code_hash, client_id, user_id, workspace_id, scopes, redirect_uri, code_challenge, resource, expires_at, consumed_at, created_at
+RETURNING code_hash, client_id, user_id, workspace_id, scopes, redirect_uri, code_challenge, resource, expires_at, consumed_at, created_at, approved_by
 `
 
 func (q *Queries) ConsumeMCPOAuthAuthCode(ctx context.Context, codeHash string) (McpOauthAuthCode, error) {
@@ -35,6 +35,7 @@ func (q *Queries) ConsumeMCPOAuthAuthCode(ctx context.Context, codeHash string) 
 		&i.ExpiresAt,
 		&i.ConsumedAt,
 		&i.CreatedAt,
+		&i.ApprovedBy,
 	)
 	return i, err
 }
@@ -49,10 +50,11 @@ INSERT INTO mcp_oauth_auth_code (
     redirect_uri,
     code_challenge,
     resource,
-    expires_at
+    expires_at,
+    approved_by
 )
-VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)
-RETURNING code_hash, client_id, user_id, workspace_id, scopes, redirect_uri, code_challenge, resource, expires_at, consumed_at, created_at
+VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)
+RETURNING code_hash, client_id, user_id, workspace_id, scopes, redirect_uri, code_challenge, resource, expires_at, consumed_at, created_at, approved_by
 `
 
 type CreateMCPOAuthAuthCodeParams struct {
@@ -65,6 +67,7 @@ type CreateMCPOAuthAuthCodeParams struct {
 	CodeChallenge string             `json:"code_challenge"`
 	Resource      string             `json:"resource"`
 	ExpiresAt     pgtype.Timestamptz `json:"expires_at"`
+	ApprovedBy    pgtype.UUID        `json:"approved_by"`
 }
 
 func (q *Queries) CreateMCPOAuthAuthCode(ctx context.Context, arg CreateMCPOAuthAuthCodeParams) (McpOauthAuthCode, error) {
@@ -78,6 +81,7 @@ func (q *Queries) CreateMCPOAuthAuthCode(ctx context.Context, arg CreateMCPOAuth
 		arg.CodeChallenge,
 		arg.Resource,
 		arg.ExpiresAt,
+		arg.ApprovedBy,
 	)
 	var i McpOauthAuthCode
 	err := row.Scan(
@@ -92,6 +96,7 @@ func (q *Queries) CreateMCPOAuthAuthCode(ctx context.Context, arg CreateMCPOAuth
 		&i.ExpiresAt,
 		&i.ConsumedAt,
 		&i.CreatedAt,
+		&i.ApprovedBy,
 	)
 	return i, err
 }
@@ -148,10 +153,11 @@ INSERT INTO mcp_oauth_grant (
     client_id,
     client_name,
     scopes,
-    resource
+    resource,
+    approved_by
 )
-VALUES ($1, $2, $3, $4, $5, $6)
-RETURNING id, user_id, workspace_id, client_id, client_name, scopes, resource, last_used_at, created_at, revoked_at
+VALUES ($1, $2, $3, $4, $5, $6, $7)
+RETURNING id, user_id, workspace_id, client_id, client_name, scopes, resource, last_used_at, created_at, revoked_at, approved_by
 `
 
 type CreateMCPOAuthGrantParams struct {
@@ -161,6 +167,7 @@ type CreateMCPOAuthGrantParams struct {
 	ClientName  string      `json:"client_name"`
 	Scopes      []string    `json:"scopes"`
 	Resource    string      `json:"resource"`
+	ApprovedBy  pgtype.UUID `json:"approved_by"`
 }
 
 func (q *Queries) CreateMCPOAuthGrant(ctx context.Context, arg CreateMCPOAuthGrantParams) (McpOauthGrant, error) {
@@ -171,6 +178,7 @@ func (q *Queries) CreateMCPOAuthGrant(ctx context.Context, arg CreateMCPOAuthGra
 		arg.ClientName,
 		arg.Scopes,
 		arg.Resource,
+		arg.ApprovedBy,
 	)
 	var i McpOauthGrant
 	err := row.Scan(
@@ -184,6 +192,7 @@ func (q *Queries) CreateMCPOAuthGrant(ctx context.Context, arg CreateMCPOAuthGra
 		&i.LastUsedAt,
 		&i.CreatedAt,
 		&i.RevokedAt,
+		&i.ApprovedBy,
 	)
 	return i, err
 }
@@ -323,7 +332,7 @@ func (q *Queries) GetMCPOAuthClient(ctx context.Context, clientID string) (McpOa
 }
 
 const getMCPOAuthGrantByID = `-- name: GetMCPOAuthGrantByID :one
-SELECT id, user_id, workspace_id, client_id, client_name, scopes, resource, last_used_at, created_at, revoked_at FROM mcp_oauth_grant
+SELECT id, user_id, workspace_id, client_id, client_name, scopes, resource, last_used_at, created_at, revoked_at, approved_by FROM mcp_oauth_grant
 WHERE id = $1
 `
 
@@ -341,6 +350,7 @@ func (q *Queries) GetMCPOAuthGrantByID(ctx context.Context, id pgtype.UUID) (Mcp
 		&i.LastUsedAt,
 		&i.CreatedAt,
 		&i.RevokedAt,
+		&i.ApprovedBy,
 	)
 	return i, err
 }
@@ -403,7 +413,7 @@ func (q *Queries) GetMCPOAuthTokenByHash(ctx context.Context, tokenHash string) 
 
 const listActiveMCPOAuthGrantsByUser = `-- name: ListActiveMCPOAuthGrantsByUser :many
 SELECT
-    g.id, g.user_id, g.workspace_id, g.client_id, g.client_name, g.scopes, g.resource, g.last_used_at, g.created_at, g.revoked_at,
+    g.id, g.user_id, g.workspace_id, g.client_id, g.client_name, g.scopes, g.resource, g.last_used_at, g.created_at, g.revoked_at, g.approved_by,
     COALESCE(w.name, '') AS workspace_name,
     COALESCE(w.slug, '') AS workspace_slug
 FROM mcp_oauth_grant g
@@ -424,6 +434,7 @@ type ListActiveMCPOAuthGrantsByUserRow struct {
 	LastUsedAt    pgtype.Timestamptz `json:"last_used_at"`
 	CreatedAt     pgtype.Timestamptz `json:"created_at"`
 	RevokedAt     pgtype.Timestamptz `json:"revoked_at"`
+	ApprovedBy    pgtype.UUID        `json:"approved_by"`
 	WorkspaceName string             `json:"workspace_name"`
 	WorkspaceSlug string             `json:"workspace_slug"`
 }
@@ -448,8 +459,75 @@ func (q *Queries) ListActiveMCPOAuthGrantsByUser(ctx context.Context, userID pgt
 			&i.LastUsedAt,
 			&i.CreatedAt,
 			&i.RevokedAt,
+			&i.ApprovedBy,
 			&i.WorkspaceName,
 			&i.WorkspaceSlug,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listActiveMCPOAuthGrantsByUserInWorkspace = `-- name: ListActiveMCPOAuthGrantsByUserInWorkspace :many
+SELECT
+    g.id, g.user_id, g.workspace_id, g.client_id, g.client_name, g.scopes, g.resource, g.last_used_at, g.created_at, g.revoked_at, g.approved_by,
+    COALESCE(u.name, '') AS approved_by_name
+FROM mcp_oauth_grant g
+LEFT JOIN "user" u ON u.id = g.approved_by
+WHERE g.user_id = $1
+  AND g.workspace_id = $2
+  AND g.revoked_at IS NULL
+ORDER BY g.created_at DESC
+`
+
+type ListActiveMCPOAuthGrantsByUserInWorkspaceParams struct {
+	UserID      pgtype.UUID `json:"user_id"`
+	WorkspaceID pgtype.UUID `json:"workspace_id"`
+}
+
+type ListActiveMCPOAuthGrantsByUserInWorkspaceRow struct {
+	ID             pgtype.UUID        `json:"id"`
+	UserID         pgtype.UUID        `json:"user_id"`
+	WorkspaceID    pgtype.UUID        `json:"workspace_id"`
+	ClientID       string             `json:"client_id"`
+	ClientName     string             `json:"client_name"`
+	Scopes         []string           `json:"scopes"`
+	Resource       string             `json:"resource"`
+	LastUsedAt     pgtype.Timestamptz `json:"last_used_at"`
+	CreatedAt      pgtype.Timestamptz `json:"created_at"`
+	RevokedAt      pgtype.Timestamptz `json:"revoked_at"`
+	ApprovedBy     pgtype.UUID        `json:"approved_by"`
+	ApprovedByName string             `json:"approved_by_name"`
+}
+
+// An associate's connections in one workspace, for its admins.
+func (q *Queries) ListActiveMCPOAuthGrantsByUserInWorkspace(ctx context.Context, arg ListActiveMCPOAuthGrantsByUserInWorkspaceParams) ([]ListActiveMCPOAuthGrantsByUserInWorkspaceRow, error) {
+	rows, err := q.db.Query(ctx, listActiveMCPOAuthGrantsByUserInWorkspace, arg.UserID, arg.WorkspaceID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ListActiveMCPOAuthGrantsByUserInWorkspaceRow{}
+	for rows.Next() {
+		var i ListActiveMCPOAuthGrantsByUserInWorkspaceRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.UserID,
+			&i.WorkspaceID,
+			&i.ClientID,
+			&i.ClientName,
+			&i.Scopes,
+			&i.Resource,
+			&i.LastUsedAt,
+			&i.CreatedAt,
+			&i.RevokedAt,
+			&i.ApprovedBy,
+			&i.ApprovedByName,
 		); err != nil {
 			return nil, err
 		}
@@ -510,6 +588,64 @@ func (q *Queries) RevokeMCPOAuthGrantByUser(ctx context.Context, arg RevokeMCPOA
 	var id pgtype.UUID
 	err := row.Scan(&id)
 	return id, err
+}
+
+const revokeMCPOAuthGrantInWorkspace = `-- name: RevokeMCPOAuthGrantInWorkspace :one
+UPDATE mcp_oauth_grant
+SET revoked_at = now()
+WHERE id = $1
+  AND user_id = $2
+  AND workspace_id = $3
+  AND revoked_at IS NULL
+RETURNING id
+`
+
+type RevokeMCPOAuthGrantInWorkspaceParams struct {
+	ID          pgtype.UUID `json:"id"`
+	UserID      pgtype.UUID `json:"user_id"`
+	WorkspaceID pgtype.UUID `json:"workspace_id"`
+}
+
+func (q *Queries) RevokeMCPOAuthGrantInWorkspace(ctx context.Context, arg RevokeMCPOAuthGrantInWorkspaceParams) (pgtype.UUID, error) {
+	row := q.db.QueryRow(ctx, revokeMCPOAuthGrantInWorkspace, arg.ID, arg.UserID, arg.WorkspaceID)
+	var id pgtype.UUID
+	err := row.Scan(&id)
+	return id, err
+}
+
+const revokeMCPOAuthGrantsForMemberInWorkspace = `-- name: RevokeMCPOAuthGrantsForMemberInWorkspace :many
+UPDATE mcp_oauth_grant
+SET revoked_at = now()
+WHERE user_id = $1
+  AND workspace_id = $2
+  AND revoked_at IS NULL
+RETURNING id
+`
+
+type RevokeMCPOAuthGrantsForMemberInWorkspaceParams struct {
+	UserID      pgtype.UUID `json:"user_id"`
+	WorkspaceID pgtype.UUID `json:"workspace_id"`
+}
+
+// Run when an associate leaves a workspace.
+func (q *Queries) RevokeMCPOAuthGrantsForMemberInWorkspace(ctx context.Context, arg RevokeMCPOAuthGrantsForMemberInWorkspaceParams) ([]pgtype.UUID, error) {
+	rows, err := q.db.Query(ctx, revokeMCPOAuthGrantsForMemberInWorkspace, arg.UserID, arg.WorkspaceID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []pgtype.UUID{}
+	for rows.Next() {
+		var id pgtype.UUID
+		if err := rows.Scan(&id); err != nil {
+			return nil, err
+		}
+		items = append(items, id)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
 }
 
 const revokeMCPOAuthTokenByHash = `-- name: RevokeMCPOAuthTokenByHash :one

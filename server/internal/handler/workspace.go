@@ -1025,6 +1025,9 @@ func (h *Handler) DeleteMember(w http.ResponseWriter, r *http.Request) {
 	h.settleMemberCapacityRelease(r.Context(), uuid.UUID(target.WorkspaceID.Bytes), uuid.UUID(target.ID.Bytes))
 
 	h.MembershipCache.Invalidate(r.Context(), uuidToString(target.UserID), workspaceID)
+	if target.Kind == MemberKindAssociate {
+		h.revokeAssociateAccess(r, target.WorkspaceID, target.UserID)
+	}
 
 	wsIDStr := uuidToString(requester.WorkspaceID)
 	logRevocation(result, wsIDStr, uuidToString(target.UserID))

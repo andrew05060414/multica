@@ -164,6 +164,52 @@ func (q *Queries) ClearUserGitHubIdentity(ctx context.Context, id pgtype.UUID) (
 	return i, err
 }
 
+const createAssociateUser = `-- name: CreateAssociateUser :one
+INSERT INTO "user" (name, email)
+VALUES ($1, $2)
+RETURNING id, name, email, avatar_url, created_at, updated_at, onboarded_at, onboarding_questionnaire, cloud_waitlist_email, cloud_waitlist_reason, starter_content_state, language, profile_description, timezone, whats_new_seen_version, star_prompt_shown_count, star_prompt_last_shown_at, star_prompt_starred_at, deleted_at, github_user_id, github_login, git_name, git_email
+`
+
+type CreateAssociateUserParams struct {
+	Name  string `json:"name"`
+	Email string `json:"email"`
+}
+
+// The account behind an associate an admin adds directly. Its email is a
+// reserved address on an .invalid domain: nobody can receive a sign-in code
+// there, so the account is reached only through keys and approved
+// connections.
+func (q *Queries) CreateAssociateUser(ctx context.Context, arg CreateAssociateUserParams) (User, error) {
+	row := q.db.QueryRow(ctx, createAssociateUser, arg.Name, arg.Email)
+	var i User
+	err := row.Scan(
+		&i.ID,
+		&i.Name,
+		&i.Email,
+		&i.AvatarUrl,
+		&i.CreatedAt,
+		&i.UpdatedAt,
+		&i.OnboardedAt,
+		&i.OnboardingQuestionnaire,
+		&i.CloudWaitlistEmail,
+		&i.CloudWaitlistReason,
+		&i.StarterContentState,
+		&i.Language,
+		&i.ProfileDescription,
+		&i.Timezone,
+		&i.WhatsNewSeenVersion,
+		&i.StarPromptShownCount,
+		&i.StarPromptLastShownAt,
+		&i.StarPromptStarredAt,
+		&i.DeletedAt,
+		&i.GithubUserID,
+		&i.GithubLogin,
+		&i.GitName,
+		&i.GitEmail,
+	)
+	return i, err
+}
+
 const createUser = `-- name: CreateUser :one
 INSERT INTO "user" (name, email, avatar_url)
 VALUES ($1, $2, $3)

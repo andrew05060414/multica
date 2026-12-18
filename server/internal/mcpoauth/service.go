@@ -388,6 +388,10 @@ type authorizeDecisionRequest struct {
 	WorkspaceID         string `json:"workspace_id"`
 	Access              string `json:"access"` // "rw" | "ro"
 	Resource            string `json:"resource"`
+	// ActAsUserID, when set to another user, connects the client as that
+	// workspace's associate instead of as the approver. Only an owner or
+	// admin may approve for an associate; nobody signs in as it.
+	ActAsUserID string `json:"act_as_user_id"`
 }
 
 // HandleAuthorize approves an OAuth 2.1 authorization request from a signed-in
@@ -426,6 +430,7 @@ func (s *Service) HandleAuthorize(w http.ResponseWriter, r *http.Request) {
 	req.WorkspaceID = strings.TrimSpace(req.WorkspaceID)
 	req.Access = strings.TrimSpace(req.Access)
 	req.Resource = strings.TrimSpace(req.Resource)
+	req.ActAsUserID = strings.TrimSpace(req.ActAsUserID)
 
 	if req.ClientID == "" || req.RedirectURI == "" {
 		writeJSONError(w, http.StatusBadRequest, "client_id and redirect_uri are required")
@@ -483,6 +488,19 @@ func (s *Service) HandleAuthorize(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	// grantUser is who the connection acts as. approvedBy is set only when
+	// an admin approves on an associate's behalf.
+	grantUser := userUUID
+	var approvedBy pgtype.UUID
+	if req.ActAsUserID != "" && req.ActAsUserID != userIDStr {
+		actAs, ok := s.resolveActAsAssociate(w, r, member, req.ActAsUserID)
+		if !ok {
+			return
+		}
+		grantUser = actAs
+		approvedBy = userUUID
+	}
+
 	ws, err := s.queries.GetWorkspace(r.Context(), wsUUID)
 	if err != nil {
 		writeJSONError(w, http.StatusNotFound, "workspace not found")
@@ -514,13 +532,14 @@ func (s *Service) HandleAuthorize(w http.ResponseWriter, r *http.Request) {
 	_, err = s.queries.CreateMCPOAuthAuthCode(r.Context(), db.CreateMCPOAuthAuthCodeParams{
 		CodeHash:      auth.HashToken(rawCode),
 		ClientID:      client.ClientID,
-		UserID:        userUUID,
+		UserID:        grantUser,
 		WorkspaceID:   wsUUID,
 		Scopes:        scopes,
 		RedirectUri:   req.RedirectURI,
 		CodeChallenge: req.CodeChallenge,
 		Resource:      normResource,
 		ExpiresAt:     pgtype.Timestamptz{Time: time.Now().UTC().Add(authCodeTTL), Valid: true},
+		ApprovedBy:    approvedBy,
 	})
 	if err != nil {
 		slog.ErrorContext(r.Context(), "mcpoauth: persist auth code failed", "error", err)
@@ -538,6 +557,43 @@ func (s *Service) HandleAuthorize(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, map[string]any{
 		"redirect_to": redirectTo,
 	})
+}
+
+// associateMemberKind is the member kind of an AI assistant outside Multica
+// that joined the workspace as a member (handler.MemberKindAssociate).
+const associateMemberKind = "associate"
+
+// resolveActAsAssociate checks that approver may connect a client as the
+// workspace member whose user id is actAsUserID: the approver must be an owner
+// or admin, and the target an associate of the same workspace. A person is
+// never impersonated this way.
+func (s *Service) resolveActAsAssociate(w http.ResponseWriter, r *http.Request, approver db.Member, actAsUserID string) (pgtype.UUID, bool) {
+	if approver.Role != "owner" && approver.Role != "admin" {
+		writeJSONError(w, http.StatusForbidden, "only workspace owners and admins can connect a client as an associate")
+		return pgtype.UUID{}, false
+	}
+	actAs, err := parseUUID(actAsUserID)
+	if err != nil {
+		writeJSONError(w, http.StatusBadRequest, "act_as_user_id is not a valid id")
+		return pgtype.UUID{}, false
+	}
+	target, err := s.queries.GetMemberByUserAndWorkspace(r.Context(), db.GetMemberByUserAndWorkspaceParams{
+		UserID:      actAs,
+		WorkspaceID: approver.WorkspaceID,
+	})
+	if err != nil {
+		if errors.Is(err, pgx.ErrNoRows) {
+			writeJSONError(w, http.StatusForbidden, "act_as_user_id is not a member of the selected workspace")
+			return pgtype.UUID{}, false
+		}
+		writeJSONError(w, http.StatusInternalServerError, "failed to verify workspace membership")
+		return pgtype.UUID{}, false
+	}
+	if target.Kind != associateMemberKind {
+		writeJSONError(w, http.StatusForbidden, "only associates can be connected on someone else's behalf")
+		return pgtype.UUID{}, false
+	}
+	return actAs, true
 }
 
 // HandleToken implements POST /oauth/token for authorization_code and
@@ -895,6 +951,7 @@ func (s *Service) issueInitialGrantAndTokens(ctx context.Context, client db.McpO
 			ClientName:  client.ClientName,
 			Scopes:      code.Scopes,
 			Resource:    resource,
+			ApprovedBy:  code.ApprovedBy,
 		})
 		if err != nil {
 			return err

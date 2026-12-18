@@ -1737,6 +1737,7 @@ type McpOauthAuthCode struct {
 	ExpiresAt     pgtype.Timestamptz `json:"expires_at"`
 	ConsumedAt    pgtype.Timestamptz `json:"consumed_at"`
 	CreatedAt     pgtype.Timestamptz `json:"created_at"`
+	ApprovedBy    pgtype.UUID        `json:"approved_by"`
 }
 
 type McpOauthClient struct {
@@ -1761,6 +1762,7 @@ type McpOauthGrant struct {
 	LastUsedAt  pgtype.Timestamptz `json:"last_used_at"`
 	CreatedAt   pgtype.Timestamptz `json:"created_at"`
 	RevokedAt   pgtype.Timestamptz `json:"revoked_at"`
+	ApprovedBy  pgtype.UUID        `json:"approved_by"`
 }
 
 type McpOauthToken struct {
@@ -1819,6 +1821,7 @@ type PersonalAccessToken struct {
 	CreatedAt   pgtype.Timestamptz `json:"created_at"`
 	Scopes      []string           `json:"scopes"`
 	WorkspaceID pgtype.UUID        `json:"workspace_id"`
+	IssuedBy    pgtype.UUID        `json:"issued_by"`
 }
 
 type PinnedItem struct {

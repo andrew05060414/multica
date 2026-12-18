@@ -424,6 +424,7 @@ func (h *Handler) JoinByShareLink(w http.ResponseWriter, r *http.Request) {
 		WorkspaceID: link.WorkspaceID,
 		UserID:      user.ID,
 		Role:        link.Role,
+		Kind:        MemberKindHuman,
 	})
 	if err != nil {
 		if isUniqueViolation(err) {

@@ -726,6 +726,42 @@ export interface AuthorizeMcpOAuthRequest {
   workspace_id: string;
   access: "rw" | "ro";
   resource?: string;
+  /** An owner or admin may approve the connection for an associate of the
+   *  workspace; the client then acts as that associate. */
+  act_as_user_id?: string;
+}
+
+/** An MCP-only access key an admin issued to an associate. */
+export interface AssociateAccessKey {
+  id: string;
+  name: string;
+  token_prefix: string;
+  scopes: string[];
+  issued_by_name: string;
+  created_at: string;
+  last_used_at: string | null;
+}
+
+/** An OAuth connection an admin approved on an associate's behalf. */
+export interface AssociateConnection {
+  id: string;
+  client_name: string;
+  scopes: string[];
+  approved_by_name: string;
+  created_at: string;
+  last_used_at: string | null;
+}
+
+export interface AssociateAccess {
+  keys: AssociateAccessKey[];
+  connections: AssociateConnection[];
+}
+
+/** Returned once when a key is created; the raw key is never shown again. */
+export interface CreatedAssociateAccessKey extends AssociateAccessKey {
+  key: string;
+  mcp_url: string;
+  link_url: string;
 }
 
 export interface AuthorizeMcpOAuthResponse {

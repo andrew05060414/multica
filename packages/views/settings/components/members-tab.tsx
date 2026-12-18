@@ -12,6 +12,7 @@ import {
   Loader2,
   Mail,
   MoreHorizontal,
+  Plug,
   Plus,
   Search,
   Shield,
@@ -124,6 +125,7 @@ import { formatStripeMinorAmount } from "./billing-format";
 import { PaidFeatureNotice, usePaidFeatureErrorMessage } from "../../billing";
 import { GuestProjectsDialog, GuestProjectsField, useShareableProjects } from "./guest-projects";
 import { AssociateBadge, isAssociateMember } from "../../members/associate-badge";
+import { AddAssociateDialog, AssociateAccessDialog } from "../../members/associate-access-dialog";
 import {
   isSingleSeatInvitePreview,
   purchasedSeatIsReadyForInvitation,
@@ -246,6 +248,7 @@ function MemberRow({
   onRoleChange,
   onKindChange,
   onManageProjects,
+  onManageAccess,
   onRemove,
 }: {
   member: MemberWithUser;
@@ -264,6 +267,8 @@ function MemberRow({
   /** Changes the identity type; gated like a role change. */
   onKindChange: (kind: MemberKind) => void;
   onManageProjects: () => void;
+  /** Opens an associate's access keys and approved connections. */
+  onManageAccess: () => void;
   onRemove: () => void;
 }) {
   const { t } = useT("settings");
@@ -304,7 +309,10 @@ function MemberRow({
             </span>
           ) : null}
         </div>
-        <div className="truncate text-caption text-muted-foreground">{member.email}</div>
+        <div className="truncate text-caption text-muted-foreground">
+          {/* An associate's address is a placeholder no one reads. */}
+          {memberKind === "associate" ? t(($) => $.members.associate.no_sign_in) : member.email}
+        </div>
       </div>
       <span className="hidden w-32 shrink-0 text-caption tabular-nums text-muted-foreground @lg/members:block">
         {t(($) => $.members.joined, {
@@ -394,6 +402,15 @@ function MemberRow({
                     );
                   })}
                 </DropdownMenuGroup>
+              </>
+            )}
+            {canManage && memberKind === "associate" && (
+              <>
+                <DropdownMenuSeparator />
+                <DropdownMenuItem onClick={onManageAccess}>
+                  <Plug className="h-3.5 w-3.5" />
+                  {t(($) => $.members.associate.access_action)}
+                </DropdownMenuItem>
               </>
             )}
             {canEditRole && isGuest && (
@@ -551,6 +568,8 @@ export function MembersTab() {
   const inviteChecksReady = memberListQuery.isSuccess && invitationListQuery.isSuccess;
 
   const [inviteOpen, setInviteOpen] = useState(false);
+  const [addAssociateOpen, setAddAssociateOpen] = useState(false);
+  const [accessMember, setAccessMember] = useState<MemberWithUser | null>(null);
   const [shareLinkOpen, setShareLinkOpen] = useState(false);
   const requestedView = resolveSettingsLocation(
     navigation?.searchParams ?? new URLSearchParams(),
@@ -1414,10 +1433,16 @@ export function MembersTab() {
       scope="workspace"
       actions={
         canManageWorkspace ? (
-          <Button onClick={() => setInviteOpen(true)}>
-            <Plus />
-            {t(($) => $.members.invite_title)}
-          </Button>
+          <div className="flex items-center gap-2">
+            <Button variant="outline" onClick={() => setAddAssociateOpen(true)}>
+              <Bot />
+              {t(($) => $.members.associate.add_button)}
+            </Button>
+            <Button onClick={() => setInviteOpen(true)}>
+              <Plus />
+              {t(($) => $.members.invite_title)}
+            </Button>
+          </div>
         ) : undefined
       }
     >
@@ -1514,6 +1539,7 @@ export function MembersTab() {
                     onRoleChange={(role) => handleRoleChange(m, role)}
                     onKindChange={(kind) => void handleKindChange(m, kind)}
                     onManageProjects={() => setProjectsDialog({ member: m, mode: "edit" })}
+                    onManageAccess={() => setAccessMember(m)}
                     onRemove={() => handleRemoveMember(m)}
                   />
                 </div>
@@ -2029,6 +2055,21 @@ export function MembersTab() {
           </AlertDialogFooter>
         </AlertDialogContent>
       </AlertDialog>
+
+      <AddAssociateDialog
+        wsId={wsId}
+        open={addAssociateOpen}
+        onOpenChange={setAddAssociateOpen}
+        onAdded={(member) => setAccessMember(member)}
+      />
+      <AssociateAccessDialog
+        wsId={wsId}
+        member={accessMember}
+        open={!!accessMember}
+        onOpenChange={(open) => {
+          if (!open) setAccessMember(null);
+        }}
+      />
     </SettingsTab>
   );
 }

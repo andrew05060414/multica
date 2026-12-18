@@ -6,11 +6,11 @@ export type MemberRole = "owner" | "admin" | "member" | "guest";
 
 /**
  * Identity type of a member, separate from its role (which alone decides
- * permissions). `external_ai` marks an AI assistant that runs outside Multica
+ * permissions). `associate` marks an AI assistant that runs outside Multica
  * and signs in with its own member account — not one of the workspace's
  * agents. Servers that predate member kinds send none: read that as human.
  */
-export type MemberKind = "human" | "external_ai";
+export type MemberKind = "human" | "associate";
 
 export interface WorkspaceRepo {
   url: string;

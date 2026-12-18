@@ -22,6 +22,6 @@
     "not_found_description": "Ce membre a peut-être quitté l'espace de travail."
   },
   "kind": {
-    "external_ai": "IA externe"
+    "associate": "Associé"
   }
 }

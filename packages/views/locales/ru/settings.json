@@ -1847,8 +1847,8 @@
         "label": "Человек",
         "description": "Человек, который входит в Multica"
       },
-      "external_ai": {
-        "label": "Внешний ИИ",
+      "associate": {
+        "label": "Партнёр",
         "description": "ИИ-ассистент вне Multica (ChatGPT, Grok, Gemini) со своей учётной записью. Не агент рабочего пространства."
       }
     },

@@ -227,7 +227,7 @@ func init() {
 			write: false,
 			definition: map[string]any{
 				"name":        toolListMembers,
-				"description": "List visible workspace members and identify the current user. Use a member's user_id to assign issues (assignee_type: member with assignee_id), filter list_issues (assignee_id), or mention people in comments ([@Name](mention://member/<user_id>)). current_user_id is you; kind=external_ai marks external AI assistants that joined as members.",
+				"description": "List visible workspace members and identify the current user. Use a member's user_id to assign issues (assignee_type: member with assignee_id), filter list_issues (assignee_id), or mention people in comments ([@Name](mention://member/<user_id>)). current_user_id is you; kind=associate marks AI assistants from outside Multica that joined as members (associates).",
 				"annotations": readAnnotations,
 				"inputSchema": map[string]any{
 					"type": "object",

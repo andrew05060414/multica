@@ -30,7 +30,7 @@ type InvitationResponse struct {
 	InviteeUserID *string `json:"invitee_user_id"`
 	Role          string  `json:"role"`
 	// MemberKind is the identity type the invitee joins as ("human" or
-	// "external_ai"); it is returned as "kind", the member field it becomes.
+	// "associate"); it is returned as "kind", the member field it becomes.
 	MemberKind string `json:"kind"`
 	// ProjectIDs are the projects a guest invitee joins on acceptance.
 	ProjectIDs []string `json:"project_ids,omitempty"`

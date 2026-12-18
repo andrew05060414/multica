@@ -381,7 +381,7 @@ type UpdateMemberKindParams struct {
 	Kind string      `json:"kind"`
 }
 
-// kind is the member's identity type ('human' or 'external_ai'); it carries
+// kind is the member's identity type ('human' or 'associate'); it carries
 // no permissions, role does.
 func (q *Queries) UpdateMemberKind(ctx context.Context, arg UpdateMemberKindParams) (Member, error) {
 	row := q.db.QueryRow(ctx, updateMemberKind, arg.ID, arg.Kind)

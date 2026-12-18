@@ -123,7 +123,7 @@ import { resolveSettingsLocation, settingsHref } from "./settings-navigation";
 import { formatStripeMinorAmount } from "./billing-format";
 import { PaidFeatureNotice, usePaidFeatureErrorMessage } from "../../billing";
 import { GuestProjectsDialog, GuestProjectsField, useShareableProjects } from "./guest-projects";
-import { ExternalAIBadge, isExternalAIMember } from "../../members/external-ai-badge";
+import { AssociateBadge, isAssociateMember } from "../../members/associate-badge";
 import {
   isSingleSeatInvitePreview,
   purchasedSeatIsReadyForInvitation,
@@ -216,7 +216,7 @@ function useRoleLabels() {
   } as const;
 }
 
-const MEMBER_KINDS: MemberKind[] = ["human", "external_ai"];
+const MEMBER_KINDS: MemberKind[] = ["human", "associate"];
 
 function useKindLabels(): Record<MemberKind, { label: string; description: string; icon: typeof User }> {
   const { t } = useT("settings");
@@ -226,9 +226,9 @@ function useKindLabels(): Record<MemberKind, { label: string; description: strin
       description: t(($) => $.members.kinds.human.description),
       icon: User,
     },
-    external_ai: {
-      label: t(($) => $.members.kinds.external_ai.label),
-      description: t(($) => $.members.kinds.external_ai.description),
+    associate: {
+      label: t(($) => $.members.kinds.associate.label),
+      description: t(($) => $.members.kinds.associate.description),
       icon: Bot,
     },
   };
@@ -270,7 +270,7 @@ function MemberRow({
   const locale = useLocale();
   const roleConfig = useRoleLabels();
   const kindConfig = useKindLabels();
-  const memberKind: MemberKind = isExternalAIMember(member) ? "external_ai" : "human";
+  const memberKind: MemberKind = isAssociateMember(member) ? "associate" : "human";
   const rc = roleConfig[member.role];
   const RoleIcon = rc.icon;
   const canEditRole = canManage && !isSelf && (member.role !== "owner" || canManageOwners);
@@ -297,7 +297,7 @@ function MemberRow({
               {t(($) => $.members.you)}
             </Badge>
           ) : null}
-          {memberKind === "external_ai" ? <ExternalAIBadge /> : null}
+          {memberKind === "associate" ? <AssociateBadge /> : null}
           {isGuest && projectNames.length > 0 ? (
             <span className="truncate text-caption text-muted-foreground">
               {projectNames.join(t(($) => $.members.list_separator))}
@@ -444,7 +444,7 @@ function InvitationRow({
       <div className="min-w-0 flex-1">
         <div className="flex min-w-0 items-center gap-2">
           <span className="truncate text-body font-medium">{invitation.invitee_email}</span>
-          {isExternalAIMember(invitation) ? <ExternalAIBadge /> : null}
+          {isAssociateMember(invitation) ? <AssociateBadge /> : null}
         </div>
         <div className="truncate text-caption text-muted-foreground">
           {t(($) => $.members.invitation_meta, {
@@ -786,7 +786,7 @@ export function MembersTab() {
     async (email: string, role: MemberRole, projectIds?: string[], kind: MemberKind = "human") => {
       if (!workspace) return;
       // An older server ignores kind; human is its only kind anyway.
-      const kindField = kind === "external_ai" ? { kind } : {};
+      const kindField = kind === "associate" ? { kind } : {};
       await api.createMember(
         workspace.id,
         role === "guest"
@@ -1669,9 +1669,9 @@ export function MembersTab() {
                   );
                 })}
               </div>
-              {inviteKind === "external_ai" ? (
+              {inviteKind === "associate" ? (
                 <p className="text-caption text-muted-foreground">
-                  {kindConfig.external_ai.description}
+                  {kindConfig.associate.description}
                 </p>
               ) : null}
             </fieldset>

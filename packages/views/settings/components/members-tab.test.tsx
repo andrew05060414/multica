@@ -267,10 +267,10 @@ describe("MembersTab", () => {
     expect(screen.getByRole("dialog", { name: "Invite member" })).toBeInTheDocument();
   });
 
-  it("labels external AI members and invitations, and nobody else", async () => {
+  it("labels associates and invitations, and nobody else", async () => {
     data.members = [
       ...data.members,
-      { ...member("user-4", "Dot Zero", "member"), kind: "external_ai" },
+      { ...member("user-4", "Dot Zero", "member"), kind: "associate" },
     ];
     data.invitations = [
       ...data.invitations,
@@ -278,21 +278,21 @@ describe("MembersTab", () => {
         ...(data.invitations[0] as Record<string, unknown>),
         id: "inv-2",
         invitee_email: "grok@acme.dev",
-        kind: "external_ai",
+        kind: "associate",
       },
     ];
     const user = userEvent.setup();
     renderWithI18n(<MembersTab />);
 
     // One badge: Dot Zero's. Members without a kind are human.
-    expect(screen.getAllByText("External AI")).toHaveLength(1);
+    expect(screen.getAllByText("Associate")).toHaveLength(1);
 
     await user.click(screen.getByRole("tab", { name: /Pending invitations\s*2/ }));
-    expect(screen.getAllByText("External AI")).toHaveLength(1);
+    expect(screen.getAllByText("Associate")).toHaveLength(1);
     expect(screen.getByText("grok@acme.dev")).toBeInTheDocument();
   });
 
-  it("invites an external AI when that type is picked", async () => {
+  it("invites an associate when that type is picked", async () => {
     mockCreateMember.mockResolvedValue({});
     const user = userEvent.setup();
     renderWithI18n(<MembersTab />);
@@ -300,31 +300,31 @@ describe("MembersTab", () => {
     await user.click(screen.getByRole("button", { name: "Invite member" }));
     const dialog = await screen.findByRole("dialog", { name: "Invite member" });
     await user.type(within(dialog).getByRole("textbox", { name: "Email" }), "dot@acme.dev");
-    await user.click(within(dialog).getByRole("radio", { name: "External AI" }));
+    await user.click(within(dialog).getByRole("radio", { name: "Associate" }));
     await user.click(within(dialog).getByRole("button", { name: "Invite" }));
 
     await waitFor(() =>
       expect(mockCreateMember).toHaveBeenCalledWith("ws-1", {
         email: "dot@acme.dev",
         role: "member",
-        kind: "external_ai",
+        kind: "associate",
       }),
     );
   });
 
-  it("lets a manager switch a member to an external AI and back", async () => {
+  it("lets a manager switch a member to an associate and back", async () => {
     mockUpdateMember.mockResolvedValue({});
     data.members = [
       ...data.members,
-      { ...member("user-4", "Dot Zero", "member"), kind: "external_ai" },
+      { ...member("user-4", "Dot Zero", "member"), kind: "associate" },
     ];
     const user = userEvent.setup();
     renderWithI18n(<MembersTab />);
 
     await user.click(screen.getByRole("button", { name: "Actions for Alan Turing" }));
-    await user.click(await screen.findByRole("menuitem", { name: /External AI/ }));
+    await user.click(await screen.findByRole("menuitem", { name: /Associate/ }));
     await waitFor(() =>
-      expect(mockUpdateMember).toHaveBeenCalledWith("ws-1", "m-user-3", { kind: "external_ai" }),
+      expect(mockUpdateMember).toHaveBeenCalledWith("ws-1", "m-user-3", { kind: "associate" }),
     );
 
     await user.click(screen.getByRole("button", { name: "Actions for Dot Zero" }));

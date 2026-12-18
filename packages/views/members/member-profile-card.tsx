@@ -12,7 +12,7 @@ import { Skeleton } from "@multica/ui/components/ui/skeleton";
 import { ActorAvatar } from "../common/actor-avatar";
 import { AppLink } from "../navigation";
 import { useT } from "../i18n";
-import { ExternalAIBadge, isExternalAIMember } from "./external-ai-badge";
+import { AssociateBadge, isAssociateMember } from "./associate-badge";
 
 interface MemberProfileCardProps {
   // The User UUID — matches member.user_id and agent.owner_id. We accept user_id
@@ -90,7 +90,7 @@ export function MemberProfileCard({ userId }: MemberProfileCardProps) {
           <div className="flex items-center gap-1.5">
             <p className="truncate text-body font-semibold">{member.name}</p>
             <RoleBadge role={member.role} />
-            {isExternalAIMember(member) ? <ExternalAIBadge /> : null}
+            {isAssociateMember(member) ? <AssociateBadge /> : null}
           </div>
           <p className="mt-0.5 truncate text-caption text-muted-foreground">
             {member.email}

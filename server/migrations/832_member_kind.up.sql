@@ -1,4 +1,4 @@
--- Identity type of a workspace member, separate from role. 'external_ai' marks
+-- Identity type of a workspace member, separate from role. 'associate' marks
 -- an AI assistant that runs outside Multica (ChatGPT, Grok, Gemini...) and
 -- signs in as an ordinary member account; Multica's own agents live in the
 -- agent table and are unaffected. role still decides permissions.
@@ -11,7 +11,7 @@ ALTER TABLE member
 ALTER TABLE member
     DROP CONSTRAINT IF EXISTS member_kind_check,
     ADD CONSTRAINT member_kind_check
-    CHECK (kind IN ('human', 'external_ai'));
+    CHECK (kind IN ('human', 'associate'));
 
 ALTER TABLE workspace_invitation
     ADD COLUMN IF NOT EXISTS member_kind TEXT NOT NULL DEFAULT 'human';
@@ -19,4 +19,4 @@ ALTER TABLE workspace_invitation
 ALTER TABLE workspace_invitation
     DROP CONSTRAINT IF EXISTS workspace_invitation_member_kind_check,
     ADD CONSTRAINT workspace_invitation_member_kind_check
-    CHECK (member_kind IN ('human', 'external_ai'));
+    CHECK (member_kind IN ('human', 'associate'));

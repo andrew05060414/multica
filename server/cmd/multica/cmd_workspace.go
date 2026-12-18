@@ -73,7 +73,7 @@ var workspaceMemberInviteCmd = &cobra.Command{
 		"(--workspace-id / MULTICA_WORKSPACE_ID / profile default).\n\n" +
 		"Role defaults to 'member'; pass '--role admin' to invite an admin. " +
 		"Owners cannot be invited.\n\n" +
-		"Kind defaults to 'human'; pass '--kind external-ai' when the invitee is " +
+		"Kind defaults to 'human'; pass '--kind associate' when the invitee is " +
 		"an AI assistant that runs outside Multica (ChatGPT, Grok, Gemini...) and " +
 		"signs in with its own account. Kind only labels the member; role still " +
 		"decides permissions.",
@@ -189,7 +189,7 @@ func init() {
 	workspaceGetCmd.Flags().String("output", "json", "Output format: table or json")
 	workspaceMemberListCmd.Flags().String("output", "table", "Output format: table or json")
 	workspaceMemberInviteCmd.Flags().String("role", "member", "Member role to grant: member or admin (owner is not allowed)")
-	workspaceMemberInviteCmd.Flags().String("kind", "human", "Member kind: human or external-ai (an AI assistant outside Multica)")
+	workspaceMemberInviteCmd.Flags().String("kind", "human", "Member kind: human or associate (an AI assistant outside Multica)")
 	workspaceMemberInviteCmd.Flags().String("output", "table", "Output format: table or json")
 
 	workspaceUpdateCmd.Flags().String("name", "", "New workspace name")
@@ -891,16 +891,15 @@ func runWorkspaceMemberInvite(cmd *cobra.Command, args []string) error {
 	return nil
 }
 
-// parseMemberKindFlag maps the --kind flag to the API's member kind. The flag
-// takes the hyphenated spelling, and the API's underscore one as well.
+// parseMemberKindFlag maps the --kind flag to the API's member kind.
 func parseMemberKindFlag(raw string) (string, error) {
 	switch strings.ToLower(strings.TrimSpace(raw)) {
 	case "", "human":
 		return "human", nil
-	case "external-ai", "external_ai":
-		return "external_ai", nil
+	case "associate":
+		return "associate", nil
 	default:
-		return "", fmt.Errorf("invalid --kind %q; expected human or external-ai", raw)
+		return "", fmt.Errorf("invalid --kind %q; expected human or associate", raw)
 	}
 }
 
@@ -910,8 +909,8 @@ func memberKindLabel(kind string) string {
 	switch kind {
 	case "", "human":
 		return "human"
-	case "external_ai":
-		return "external-ai"
+	case "associate":
+		return "associate"
 	default:
 		return kind
 	}

@@ -88,8 +88,8 @@ describe("MemberWithUserSchema kind", () => {
     id: "m-1", workspace_id: "ws-1", user_id: "u-1", role: "member", created_at: "2026-01-01T00:00:00Z",
     name: "Dot-0", email: "dot@example.com", avatar_url: null,
   };
-  it("keeps an external AI member", () => {
-    expect(MemberWithUserSchema.parse({ ...member, kind: "external_ai" }).kind).toBe("external_ai");
+  it("keeps an associate member", () => {
+    expect(MemberWithUserSchema.parse({ ...member, kind: "associate" }).kind).toBe("associate");
   });
   it("reads a missing or unknown kind as human", () => {
     expect(MemberWithUserSchema.parse(member).kind).toBe("human");

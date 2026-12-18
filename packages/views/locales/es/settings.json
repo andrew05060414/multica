@@ -1818,8 +1818,8 @@
         "label": "Persona",
         "description": "Una persona que inicia sesión en Multica"
       },
-      "external_ai": {
-        "label": "IA externa",
+      "associate": {
+        "label": "Asociado",
         "description": "Un asistente de IA fuera de Multica (ChatGPT, Grok, Gemini) con su propia cuenta. No es un agente del espacio de trabajo."
       }
     },

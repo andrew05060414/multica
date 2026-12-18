@@ -80,7 +80,7 @@ WHERE id = $1
 RETURNING *;
 
 -- name: UpdateMemberKind :one
--- kind is the member's identity type ('human' or 'external_ai'); it carries
+-- kind is the member's identity type ('human' or 'associate'); it carries
 -- no permissions, role does.
 UPDATE member SET kind = $2
 WHERE id = $1

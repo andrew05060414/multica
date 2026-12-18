@@ -21,6 +21,6 @@
     "not_found_description": "이 멤버가 워크스페이스를 떠났을 수 있습니다."
   },
   "kind": {
-    "external_ai": "외부 AI"
+    "associate": "어소시에이트"
   }
 }

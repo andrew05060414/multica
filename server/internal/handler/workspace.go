@@ -181,7 +181,7 @@ type MemberResponse struct {
 	WorkspaceID string `json:"workspace_id"`
 	UserID      string `json:"user_id"`
 	Role        string `json:"role"`
-	// Kind is the member's identity type: "human", or "external_ai" for an AI
+	// Kind is the member's identity type: "human", or "associate" for an AI
 	// assistant that runs outside Multica and signs in as a member.
 	Kind      string `json:"kind"`
 	CreatedAt string `json:"created_at"`
@@ -788,20 +788,20 @@ func normalizeMemberRole(role string) (string, bool) {
 }
 
 // Member kinds: the identity type of a member, separate from its role. Role
-// decides permissions; kind only says who the account is. An external AI is an
+// decides permissions; kind only says who the account is. An associate is an
 // assistant that runs outside Multica (not one of the workspace's agents) and
 // signs in with its own member account.
 const (
-	MemberKindHuman      = "human"
-	MemberKindExternalAI = "external_ai"
+	MemberKindHuman     = "human"
+	MemberKindAssociate = "associate"
 )
 
 func normalizeMemberKind(kind string) (string, bool) {
 	switch strings.TrimSpace(kind) {
 	case "", MemberKindHuman:
 		return MemberKindHuman, true
-	case MemberKindExternalAI:
-		return MemberKindExternalAI, true
+	case MemberKindAssociate:
+		return MemberKindAssociate, true
 	default:
 		return "", false
 	}

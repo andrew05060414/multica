@@ -1,4 +1,4 @@
-// External AI members (assistants outside Multica that sign in with their own
+// Associates (AI assistants outside Multica that sign in with their own
 // member account) are assigned like members but listed in their own group,
 // after the human members and before the agents.
 import { beforeEach, describe, expect, it, vi } from "vitest";
@@ -12,7 +12,7 @@ import { AssigneePicker } from "./assignee-picker";
 
 const MEMBERS = [
   { user_id: "user-1", name: "Ada Lovelace", role: "member", kind: "human" },
-  { user_id: "user-2", name: "Dot Zero", role: "member", kind: "external_ai" },
+  { user_id: "user-2", name: "Dot Zero", role: "member", kind: "associate" },
   // A server that predates member kinds sends none: human.
   { user_id: "user-3", name: "Grace Hopper", role: "member" },
 ];
@@ -45,12 +45,12 @@ vi.mock("../../../common/actor-avatar", () => ({
 
 const resources = { en: { issues: enIssues, members: enMembers } };
 
-describe("AssigneePicker external AI group", () => {
+describe("AssigneePicker associates group", () => {
   beforeEach(() => {
     useAssigneePicksStore.setState({ byScope: {} });
   });
 
-  it("lists external AI members in their own group between Members and Agents", () => {
+  it("lists associates in their own group between Members and Agents", () => {
     render(
       <I18nProvider locale="en" resources={resources}>
         <AssigneePicker assigneeType={null} assigneeId={null} onUpdate={() => {}} open onOpenChange={() => {}} />
@@ -58,7 +58,7 @@ describe("AssigneePicker external AI group", () => {
     );
 
     const members = screen.getByText("Members");
-    const external = screen.getByText("External AI");
+    const external = screen.getByText("Associates");
     const agents = screen.getByText("Agents");
     const follows = (a: Node, b: Node) =>
       Boolean(a.compareDocumentPosition(b) & Node.DOCUMENT_POSITION_FOLLOWING);
@@ -95,6 +95,6 @@ describe("AssigneePicker external AI group", () => {
     );
 
     expect(screen.getByText("Dot Zero")).toBeInTheDocument();
-    expect(screen.getByText("External AI")).toBeInTheDocument();
+    expect(screen.getByText("Associates")).toBeInTheDocument();
   });
 });

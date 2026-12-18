@@ -16,25 +16,25 @@ import (
 
 // An invitation records the kind its invitee joins as, and accepting it
 // carries that kind onto the new member row.
-func TestInvitation_ExternalAIKindCarriesToMember(t *testing.T) {
+func TestInvitation_AssociateKindCarriesToMember(t *testing.T) {
 	clearInvitationsForTestWorkspace(t)
 	allow := &stubInvitationRateLimiter{allowed: true}
 	useInvitationRateLimiters(t, InvitationRateLimiters{Actor: allow, Workspace: allow, Recipient: allow})
 
-	email := "external-ai-" + uuid.NewString() + "@multica.ai"
+	email := "associate-" + uuid.NewString() + "@multica.ai"
 	userID := dbfx.User(t, "Dot-0", email)
 	t.Cleanup(func() {
 		_, _ = testPool.Exec(context.Background(), `DELETE FROM member WHERE workspace_id = $1 AND user_id = $2`, testWorkspaceID, userID)
 	})
 
 	req := newRequest("POST", "/api/workspaces/"+testWorkspaceID+"/members", CreateMemberRequest{
-		Email: email, Role: "member", Kind: MemberKindExternalAI,
+		Email: email, Role: "member", Kind: MemberKindAssociate,
 	})
 	req = withURLParam(req, "id", testWorkspaceID)
 	var inv InvitationResponse
 	testutil.Call(t, testHandler.CreateInvitation, req).Want(http.StatusCreated).JSON(&inv)
-	if inv.MemberKind != MemberKindExternalAI {
-		t.Fatalf("invitation kind = %q, want %q", inv.MemberKind, MemberKindExternalAI)
+	if inv.MemberKind != MemberKindAssociate {
+		t.Fatalf("invitation kind = %q, want %q", inv.MemberKind, MemberKindAssociate)
 	}
 
 	accept := newRequest("POST", "/api/invitations/"+inv.ID+"/accept", nil)
@@ -42,8 +42,8 @@ func TestInvitation_ExternalAIKindCarriesToMember(t *testing.T) {
 	accept = withURLParam(accept, "id", inv.ID)
 	var member MemberWithUserResponse
 	testutil.Call(t, testHandler.AcceptInvitation, accept).Want(http.StatusOK).JSON(&member)
-	if member.Kind != MemberKindExternalAI {
-		t.Fatalf("accepted member kind = %q, want %q", member.Kind, MemberKindExternalAI)
+	if member.Kind != MemberKindAssociate {
+		t.Fatalf("accepted member kind = %q, want %q", member.Kind, MemberKindAssociate)
 	}
 	if member.Role != "member" {
 		t.Fatalf("accepted member role = %q, want member: kind must not change the role", member.Role)
@@ -51,8 +51,8 @@ func TestInvitation_ExternalAIKindCarriesToMember(t *testing.T) {
 
 	var stored string
 	dbfx.QueryRow(t, `SELECT kind FROM member WHERE workspace_id = $1 AND user_id = $2`, testWorkspaceID, userID).Scan(&stored)
-	if stored != MemberKindExternalAI {
-		t.Fatalf("stored member kind = %q, want %q", stored, MemberKindExternalAI)
+	if stored != MemberKindAssociate {
+		t.Fatalf("stored member kind = %q, want %q", stored, MemberKindAssociate)
 	}
 
 	list := newRequest("GET", "/api/workspaces/"+testWorkspaceID+"/members", nil)
@@ -63,15 +63,15 @@ func TestInvitation_ExternalAIKindCarriesToMember(t *testing.T) {
 	for _, m := range members {
 		if m.UserID == userID {
 			found = true
-			if m.Kind != MemberKindExternalAI {
-				t.Fatalf("listed kind = %q, want %q", m.Kind, MemberKindExternalAI)
+			if m.Kind != MemberKindAssociate {
+				t.Fatalf("listed kind = %q, want %q", m.Kind, MemberKindAssociate)
 			}
 		} else if m.Kind == "" {
 			t.Fatalf("member %s listed without a kind", m.UserID)
 		}
 	}
 	if !found {
-		t.Fatal("accepted external AI member missing from member list")
+		t.Fatal("accepted associate missing from member list")
 	}
 }
 
@@ -133,14 +133,14 @@ func TestUpdateMember_KindChange(t *testing.T) {
 		return kind, role
 	}
 
-	if rec := call(plainUserID, targetMemberID, map[string]any{"kind": MemberKindExternalAI}); rec.Code != http.StatusForbidden {
+	if rec := call(plainUserID, targetMemberID, map[string]any{"kind": MemberKindAssociate}); rec.Code != http.StatusForbidden {
 		t.Fatalf("plain member kind change status = %d, want 403: %s", rec.Code, rec.Body.String())
 	}
 	if kind, _ := storedKind(targetMemberID); kind != MemberKindHuman {
 		t.Fatalf("kind after refused change = %q, want human", kind)
 	}
 
-	rec := call(adminUserID, targetMemberID, map[string]any{"kind": MemberKindExternalAI})
+	rec := call(adminUserID, targetMemberID, map[string]any{"kind": MemberKindAssociate})
 	if rec.Code != http.StatusOK {
 		t.Fatalf("admin kind change status = %d, want 200: %s", rec.Code, rec.Body.String())
 	}
@@ -148,11 +148,11 @@ func TestUpdateMember_KindChange(t *testing.T) {
 	if err := json.Unmarshal(rec.Body.Bytes(), &resp); err != nil {
 		t.Fatal(err)
 	}
-	if resp.Kind != MemberKindExternalAI || resp.Role != "member" {
-		t.Fatalf("response kind/role = %q/%q, want external_ai/member", resp.Kind, resp.Role)
+	if resp.Kind != MemberKindAssociate || resp.Role != "member" {
+		t.Fatalf("response kind/role = %q/%q, want associate/member", resp.Kind, resp.Role)
 	}
-	if kind, role := storedKind(targetMemberID); kind != MemberKindExternalAI || role != "member" {
-		t.Fatalf("stored kind/role = %q/%q, want external_ai/member", kind, role)
+	if kind, role := storedKind(targetMemberID); kind != MemberKindAssociate || role != "member" {
+		t.Fatalf("stored kind/role = %q/%q, want associate/member", kind, role)
 	}
 
 	// Role and kind together.
@@ -169,7 +169,7 @@ func TestUpdateMember_KindChange(t *testing.T) {
 		}
 	}
 
-	if rec := call(adminUserID, ownerMemberID, map[string]any{"kind": MemberKindExternalAI}); rec.Code != http.StatusForbidden {
+	if rec := call(adminUserID, ownerMemberID, map[string]any{"kind": MemberKindAssociate}); rec.Code != http.StatusForbidden {
 		t.Fatalf("admin relabelling owner status = %d, want 403: %s", rec.Code, rec.Body.String())
 	}
 	if kind, _ := storedKind(ownerMemberID); kind != MemberKindHuman {

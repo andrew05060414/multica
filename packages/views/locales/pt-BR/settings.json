@@ -1815,8 +1815,8 @@
         "label": "Pessoa",
         "description": "Uma pessoa que entra no Multica"
       },
-      "external_ai": {
-        "label": "IA externa",
+      "associate": {
+        "label": "Associado",
         "description": "Um assistente de IA fora do Multica (ChatGPT, Grok, Gemini) com conta própria. Não é um agente do workspace."
       }
     },

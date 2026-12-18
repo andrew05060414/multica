@@ -803,7 +803,7 @@ func TestRunWorkspaceMemberInviteRejectsUnknownRole(t *testing.T) {
 	}
 }
 
-func TestRunWorkspaceMemberInviteSendsExternalAIKind(t *testing.T) {
+func TestRunWorkspaceMemberInviteSendsAssociateKind(t *testing.T) {
 	redirectTestHome(t, t.TempDir())
 	t.Setenv("MULTICA_TOKEN", "test-token")
 	t.Setenv("MULTICA_WORKSPACE_ID", "workspace-123")
@@ -814,18 +814,18 @@ func TestRunWorkspaceMemberInviteSendsExternalAIKind(t *testing.T) {
 			t.Fatalf("decode request body: %v", err)
 		}
 		w.Header().Set("Content-Type", "application/json")
-		_ = json.NewEncoder(w).Encode(map[string]any{"invitee_email": "dot@example.com", "role": "member", "kind": "external_ai", "status": "pending"})
+		_ = json.NewEncoder(w).Encode(map[string]any{"invitee_email": "dot@example.com", "role": "member", "kind": "associate", "status": "pending"})
 	}))
 	defer srv.Close()
 	t.Setenv("MULTICA_SERVER_URL", srv.URL)
 
 	cmd := newWorkspaceMemberInviteTestCmd()
-	_ = cmd.Flags().Set("kind", "external-ai")
+	_ = cmd.Flags().Set("kind", "associate")
 	if err := runWorkspaceMemberInvite(cmd, []string{"dot@example.com"}); err != nil {
 		t.Fatalf("runWorkspaceMemberInvite: %v", err)
 	}
-	if gotBody["kind"] != "external_ai" {
-		t.Fatalf("body kind = %v, want external_ai", gotBody["kind"])
+	if gotBody["kind"] != "associate" {
+		t.Fatalf("body kind = %v, want associate", gotBody["kind"])
 	}
 }
 
@@ -860,7 +860,7 @@ func TestRunWorkspaceMembersTableShowsKind(t *testing.T) {
 		w.Header().Set("Content-Type", "application/json")
 		_ = json.NewEncoder(w).Encode([]map[string]any{
 			{"user_id": "u1", "name": "Alice", "email": "alice@example.com", "role": "owner", "kind": "human"},
-			{"user_id": "u2", "name": "Dot-0", "email": "dot@example.com", "role": "member", "kind": "external_ai"},
+			{"user_id": "u2", "name": "Dot-0", "email": "dot@example.com", "role": "member", "kind": "associate"},
 			// A server that predates member kinds sends none.
 			{"user_id": "u3", "name": "Bob", "email": "bob@example.com", "role": "member"},
 		})
@@ -881,7 +881,7 @@ func TestRunWorkspaceMembersTableShowsKind(t *testing.T) {
 		t.Fatalf("table has no KIND column:\n%s", out)
 	}
 	lines := strings.Split(strings.TrimSpace(out), "\n")
-	want := map[string]string{"Alice": "human", "Dot-0": "external-ai", "Bob": "human"}
+	want := map[string]string{"Alice": "human", "Dot-0": "associate", "Bob": "human"}
 	for name, kind := range want {
 		found := false
 		for _, line := range lines {

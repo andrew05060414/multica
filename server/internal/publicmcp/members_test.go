@@ -85,7 +85,7 @@ func TestListMembersFilteringPaginationAndLogging(t *testing.T) {
 					w.Header().Set("Content-Type", "application/json")
 					_ = json.NewEncoder(w).Encode([]map[string]any{
 						{"id": "row-1", "user_id": "user-1", "name": "Alice Smith", "email": "alice@example.test", "role": "owner", "kind": "human", "project_ids": []string{"priv-1"}, "avatar_url": "https://cdn.example/a.png"},
-						{"id": "row-2", "user_id": "user-2", "name": "Bob Jones", "email": "bob@example.test", "role": "member", "kind": "external_ai"},
+						{"id": "row-2", "user_id": "user-2", "name": "Bob Jones", "email": "bob@example.test", "role": "member", "kind": "associate"},
 						{"id": "row-3", "user_id": "user-3", "name": "Carol Guest", "email": "carol@example.test", "role": "guest", "kind": "human", "project_ids": []string{"shared-1"}},
 					})
 				}),
@@ -131,7 +131,7 @@ func TestListMembersFilteringPaginationAndLogging(t *testing.T) {
 				}
 				wantKind := "human"
 				if m["user_id"] == "user-2" {
-					wantKind = "external_ai"
+					wantKind = "associate"
 				}
 				if m["kind"] != wantKind {
 					t.Fatalf("kind for %v = %v, want %s", m["user_id"], m["kind"], wantKind)

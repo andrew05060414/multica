@@ -1799,8 +1799,8 @@
         "label": "真人",
         "description": "登录 Multica 的人"
       },
-      "external_ai": {
-        "label": "外部 AI",
+      "associate": {
+        "label": "搭档",
         "description": "Multica 之外的 AI 助手（ChatGPT、Grok、Gemini 等），用自己的账号登录。不是工作区智能体。"
       }
     },

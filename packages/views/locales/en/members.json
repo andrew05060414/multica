@@ -22,6 +22,6 @@
     "not_found_description": "This member may have left the workspace."
   },
   "kind": {
-    "external_ai": "External AI"
+    "associate": "Associate"
   }
 }

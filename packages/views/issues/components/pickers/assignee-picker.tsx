@@ -23,7 +23,7 @@ import {
 } from "./property-picker";
 import { useT } from "../../../i18n";
 import { matchesPinyin } from "../../../editor/extensions/pinyin-match";
-import { ExternalAIBadge, isExternalAIMember } from "../../../members/external-ai-badge";
+import { AssociateBadge, isAssociateMember } from "../../../members/associate-badge";
 
 /**
  * Legacy boolean shape kept around for callers (e.g. `use-issue-actions.ts`)
@@ -131,9 +131,9 @@ function AssigneePickerImpl({
     assigneeType && assigneeId
       ? getActorName(assigneeType, assigneeId)
       : t(($) => $.pickers.assignee.trigger_unassigned);
-  const assigneeIsExternalAI =
+  const assigneeIsAssociate =
     assigneeType === "member" &&
-    isExternalAIMember(choices.members.find((m) => m.user_id === assigneeId));
+    isAssociateMember(choices.members.find((m) => m.user_id === assigneeId));
 
   return (
     <PropertyPicker
@@ -155,7 +155,7 @@ function AssigneePickerImpl({
           <>
             <ActorAvatar actorType={assigneeType} actorId={assigneeId} size="sm" enableHoverCard showStatusDot />
             <span className="truncate">{triggerLabel}</span>
-            {assigneeIsExternalAI ? <ExternalAIBadge /> : null}
+            {assigneeIsAssociate ? <AssociateBadge /> : null}
           </>
         ) : (
           <span className="text-muted-foreground">{t(($) => $.pickers.assignee.trigger_unassigned)}</span>
@@ -273,10 +273,10 @@ function useAssigneeChoices(filter: string) {
   const matchingMembers = members
     .filter((m) => m.name.toLowerCase().includes(query) || matchesPinyin(m.name, query))
     .sort((a, b) => getFreq("member", b.user_id) - getFreq("member", a.user_id));
-  // External AI members (assistants outside Multica with their own account)
+  // Associates: AI assistants outside Multica with their own member account
   // are assigned exactly like members, but listed in their own group.
-  const filteredMembers = matchingMembers.filter((m) => !isExternalAIMember(m));
-  const filteredExternalAIs = matchingMembers.filter(isExternalAIMember);
+  const filteredMembers = matchingMembers.filter((m) => !isAssociateMember(m));
+  const filteredAssociates = matchingMembers.filter(isAssociateMember);
   const filteredAgents = assignableAgents
     .filter((a) => a.name.toLowerCase().includes(query) || matchesPinyin(a.name, query))
     .sort((a, b) => getFreq("agent", b.id) - getFreq("agent", a.id));
@@ -309,7 +309,7 @@ function useAssigneeChoices(filter: string) {
     members,
     recent,
     filteredMembers,
-    filteredExternalAIs,
+    filteredAssociates,
     filteredAgents,
     filteredSquads,
   };
@@ -338,7 +338,7 @@ function AssigneeOptions({
   onPick: (updates: Partial<UpdateIssueRequest>) => void;
 }) {
   const { t } = useT("issues");
-  const { recent, filteredMembers, filteredExternalAIs, filteredAgents, filteredSquads } = choices;
+  const { recent, filteredMembers, filteredAssociates, filteredAgents, filteredSquads } = choices;
   const recordPick = useRecordAssigneePick();
 
   const isSelected = (type: string, id: string) =>
@@ -353,7 +353,7 @@ function AssigneeOptions({
 
   // Shared by Recent and the per-type groups so selection and the private
   // lock render identically wherever an actor shows up.
-  // An external AI is labelled where it shows outside its own group (Recent).
+  // An associate is labelled where it shows outside its own group (Recent).
   const renderMember = (m: MemberWithUser, labelKind = false) => (
     <PickerItem
       key={m.user_id}
@@ -362,7 +362,7 @@ function AssigneeOptions({
     >
       <ActorAvatar actorType="member" actorId={m.user_id} size="sm" />
       <span className="truncate">{m.name}</span>
-      {labelKind && isExternalAIMember(m) ? <ExternalAIBadge className="ml-auto" /> : null}
+      {labelKind && isAssociateMember(m) ? <AssociateBadge className="ml-auto" /> : null}
     </PickerItem>
   );
 
@@ -425,9 +425,9 @@ function AssigneeOptions({
         </PickerSection>
       )}
 
-      {filteredExternalAIs.length > 0 && (
-        <PickerSection label={t(($) => $.pickers.assignee.external_ai_group)}>
-          {filteredExternalAIs.map((m) => renderMember(m))}
+      {filteredAssociates.length > 0 && (
+        <PickerSection label={t(($) => $.pickers.assignee.associates_group)}>
+          {filteredAssociates.map((m) => renderMember(m))}
         </PickerSection>
       )}
 
@@ -446,7 +446,7 @@ function AssigneeOptions({
       )}
 
       {filteredMembers.length === 0 &&
-        filteredExternalAIs.length === 0 &&
+        filteredAssociates.length === 0 &&
         filteredAgents.length === 0 &&
         filteredSquads.length === 0 &&
         filter && <PickerEmpty />}

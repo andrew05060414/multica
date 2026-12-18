@@ -1635,8 +1635,8 @@
         "label": "사람",
         "description": "Multica에 로그인하는 사람"
       },
-      "external_ai": {
-        "label": "외부 AI",
+      "associate": {
+        "label": "어소시에이트",
         "description": "Multica 밖에서 동작하는 AI 어시스턴트(ChatGPT, Grok, Gemini 등)로, 자체 계정으로 로그인합니다. 워크스페이스 에이전트가 아닙니다."
       }
     },

@@ -5165,6 +5165,9 @@ export const MemberWithUserSchema = z.object({
   workspace_id: z.string(),
   user_id: z.string(),
   role: z.string(),
+  // Absent from servers that predate member kinds, and any value this
+  // client does not know, read as human.
+  kind: z.enum(["human", "external_ai"]).catch("human"),
   created_at: z.string().optional().default(""),
   name: z.string().optional().default(""),
   email: z.string().optional().default(""),

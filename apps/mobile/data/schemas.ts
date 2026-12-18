@@ -632,6 +632,10 @@ export const MemberWithUserSchema: z.ZodType<MemberWithUser> = z.object({
   // `guest` (MUL-9420) must survive parsing: folded into `member`, a guest
   // would be offered every member control the server then refuses.
   role: z.enum(["owner", "admin", "member", "guest"]).catch("member"),
+  // External AI members (an assistant outside Multica with its own account)
+  // must not fail parsing; mobile shows no badge for them yet. A missing or
+  // unknown kind reads as human.
+  kind: z.enum(["human", "external_ai"]).catch("human"),
   created_at: z.string().default(""),
   name: z.string().default(""),
   email: z.string().default(""),

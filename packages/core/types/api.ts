@@ -1,6 +1,6 @@
 import type { Issue, IssueMetadata, IssueStatus, IssueStatusCategory, IssuePriority, IssueAssigneeType } from "./issue";
 import type { IssuePropertyValues, PropertyFilterValue } from "./property";
-import type { MemberRole } from "./workspace";
+import type { MemberKind, MemberRole } from "./workspace";
 import type { Project, ProjectStatus } from "./project";
 
 // Issue API
@@ -664,12 +664,17 @@ export interface UpdateMeRequest {
 export interface CreateMemberRequest {
   email: string;
   role?: MemberRole;
+  /** Identity type the invitee joins as; defaults to human. */
+  kind?: MemberKind;
   /** Required for a guest: the projects it can access. */
   project_ids?: string[];
 }
 
 export interface UpdateMemberRequest {
-  role: MemberRole;
+  /** Optional when only `kind` changes. */
+  role?: MemberRole;
+  /** Changes the member's identity type; owner/admin only, like role. */
+  kind?: MemberKind;
   /** Required when the member becomes a guest. */
   project_ids?: string[];
 }

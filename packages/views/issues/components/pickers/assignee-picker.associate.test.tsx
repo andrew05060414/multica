@@ -95,6 +95,6 @@ describe("AssigneePicker associates group", () => {
     );
 
     expect(screen.getByText("Dot Zero")).toBeInTheDocument();
-    expect(screen.getByText("Associates")).toBeInTheDocument();
+    expect(screen.getByText("Associate")).toBeInTheDocument();
   });
 });

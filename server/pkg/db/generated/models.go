@@ -1784,6 +1784,7 @@ type Member struct {
 	Role        string             `json:"role"`
 	CreatedAt   pgtype.Timestamptz `json:"created_at"`
 	PinnedAt    pgtype.Timestamptz `json:"pinned_at"`
+	Kind        string             `json:"kind"`
 }
 
 type MemberDelegationDay struct {
@@ -2565,6 +2566,7 @@ type WorkspaceInvitation struct {
 	UpdatedAt     pgtype.Timestamptz `json:"updated_at"`
 	ExpiresAt     pgtype.Timestamptz `json:"expires_at"`
 	ProjectIds    []pgtype.UUID      `json:"project_ids"`
+	MemberKind    string             `json:"member_kind"`
 }
 
 type WorkspaceMcpServer struct {

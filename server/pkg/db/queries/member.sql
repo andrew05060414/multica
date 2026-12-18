@@ -70,12 +70,19 @@ WITH target AS (
       AND w.deletion_pending_at IS NULL
     FOR KEY SHARE
 )
-INSERT INTO member (workspace_id, user_id, role)
-SELECT target.id, sqlc.arg(user_id), sqlc.arg(role) FROM target
+INSERT INTO member (workspace_id, user_id, role, kind)
+SELECT target.id, sqlc.arg(user_id), sqlc.arg(role), sqlc.arg(kind) FROM target
 RETURNING *;
 
 -- name: UpdateMemberRole :one
 UPDATE member SET role = $2
+WHERE id = $1
+RETURNING *;
+
+-- name: UpdateMemberKind :one
+-- kind is the member's identity type ('human' or 'external_ai'); it carries
+-- no permissions, role does.
+UPDATE member SET kind = $2
 WHERE id = $1
 RETURNING *;
 
@@ -97,7 +104,7 @@ FOR UPDATE;
 DELETE FROM member WHERE id = $1;
 
 -- name: ListMembersWithUser :many
-SELECT m.id, m.workspace_id, m.user_id, m.role, m.created_at,
+SELECT m.id, m.workspace_id, m.user_id, m.role, m.created_at, m.kind,
        u.name as user_name, u.email as user_email, u.avatar_url as user_avatar_url
 FROM member m
 JOIN "user" u ON u.id = m.user_id

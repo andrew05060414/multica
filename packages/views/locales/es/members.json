@@ -20,5 +20,8 @@
     "email": "Correo electrónico",
     "joined": "Se unió",
     "relation": "Relación"
+  },
+  "kind": {
+    "external_ai": "IA externa"
   }
 }

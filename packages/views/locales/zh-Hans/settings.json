@@ -1735,6 +1735,8 @@
     "toast_invitation_revoke_failed": "撤销邀请失败",
     "toast_role_updated": "已更新角色",
     "toast_role_failed": "更新成员失败",
+    "toast_kind_updated": "已更新成员类型",
+    "toast_kind_failed": "更新成员类型失败",
     "toast_member_removed": "已移除成员",
     "toast_member_remove_failed": "移除成员失败",
     "remove_member_title": "确定移除 {{name}}？",
@@ -1743,6 +1745,7 @@
     "confirm_cancel": "取消",
     "confirm_action": "确认",
     "change_role": "更改角色",
+    "change_kind": "更改类型",
     "remove_action": "从工作区移除",
     "cannot_demote_last_owner_title": "请先把另一位成员升级为所有者——工作区必须至少保留一位所有者。",
     "roles": {
@@ -1790,6 +1793,17 @@
     "no_share_links": "还没有分享链接。",
     "email_label": "邮箱",
     "role_label": "角色",
+    "kind_label": "类型",
+    "kinds": {
+      "human": {
+        "label": "真人",
+        "description": "登录 Multica 的人"
+      },
+      "external_ai": {
+        "label": "外部 AI",
+        "description": "Multica 之外的 AI 助手（ChatGPT、Grok、Gemini 等），用自己的账号登录。不是工作区智能体。"
+      }
+    },
     "expiry_label": "有效期",
     "you": "你",
     "joined": "{{date}} 加入",

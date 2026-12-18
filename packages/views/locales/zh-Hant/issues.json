@@ -1223,6 +1223,7 @@
       "search_placeholder": "分配給...",
       "recent_group": "最近",
       "members_group": "成員",
+      "external_ai_group": "外部 AI",
       "agents_group": "AI 代理",
       "squads_group": "小隊"
     },

@@ -1751,6 +1751,8 @@
     "toast_invitation_revoke_failed": "Falha ao revogar o convite",
     "toast_role_updated": "Função atualizada",
     "toast_role_failed": "Falha ao atualizar o membro",
+    "toast_kind_updated": "Tipo de membro atualizado",
+    "toast_kind_failed": "Falha ao atualizar o tipo de membro",
     "toast_member_removed": "Membro removido",
     "toast_member_remove_failed": "Falha ao remover o membro",
     "remove_member_title": "Remover {{name}}?",
@@ -1759,6 +1761,7 @@
     "confirm_cancel": "Cancelar",
     "confirm_action": "Confirmar",
     "change_role": "Alterar função",
+    "change_kind": "Alterar tipo",
     "remove_action": "Remover do espaço de trabalho",
     "cannot_demote_last_owner_title": "Promova outro membro a proprietário primeiro — um espaço de trabalho precisa manter pelo menos um proprietário.",
     "roles": {
@@ -1806,6 +1809,17 @@
     "no_share_links": "Nenhum link de compartilhamento ainda.",
     "email_label": "E-mail",
     "role_label": "Função",
+    "kind_label": "Tipo",
+    "kinds": {
+      "human": {
+        "label": "Pessoa",
+        "description": "Uma pessoa que entra no Multica"
+      },
+      "external_ai": {
+        "label": "IA externa",
+        "description": "Um assistente de IA fora do Multica (ChatGPT, Grok, Gemini) com conta própria. Não é um agente do workspace."
+      }
+    },
     "expiry_label": "Expira após",
     "you": "Você",
     "joined": "Entrou em {{date}}",

@@ -1735,6 +1735,8 @@
     "toast_invitation_revoke_failed": "招待を取り消せませんでした",
     "toast_role_updated": "ロールを更新しました",
     "toast_role_failed": "メンバーを更新できませんでした",
+    "toast_kind_updated": "メンバーの種類を更新しました",
+    "toast_kind_failed": "メンバーの種類を更新できませんでした",
     "toast_member_removed": "メンバーを削除しました",
     "toast_member_remove_failed": "メンバーを削除できませんでした",
     "remove_member_title": "{{name}} を削除しますか？",
@@ -1743,6 +1745,7 @@
     "confirm_cancel": "キャンセル",
     "confirm_action": "確認",
     "change_role": "ロールを変更",
+    "change_kind": "種類を変更",
     "remove_action": "ワークスペースから削除",
     "cannot_demote_last_owner_title": "先に別のメンバーを owner に昇格させてください。ワークスペースには少なくとも 1 人の owner が必要です。",
     "roles": {
@@ -1790,6 +1793,17 @@
     "no_share_links": "共有リンクはまだありません。",
     "email_label": "メールアドレス",
     "role_label": "ロール",
+    "kind_label": "種類",
+    "kinds": {
+      "human": {
+        "label": "人間",
+        "description": "Multica にサインインする人"
+      },
+      "external_ai": {
+        "label": "外部 AI",
+        "description": "Multica の外で動く AI アシスタント（ChatGPT、Grok、Gemini など）。専用のアカウントでサインインします。ワークスペースのエージェントではありません。"
+      }
+    },
     "expiry_label": "有効期限",
     "you": "あなた",
     "joined": "{{date}} に参加",

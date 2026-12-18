@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import {
+  Bot,
   Check,
   Copy,
   Crown,
@@ -24,6 +25,7 @@ import { ActorAvatar } from "../../common/actor-avatar";
 import { AppLink, useOptionalNavigation } from "../../navigation";
 import type {
   Invitation,
+  MemberKind,
   MemberRole,
   MemberWithUser,
   PurchaseWorkspaceSeatsRequest,
@@ -121,6 +123,7 @@ import { resolveSettingsLocation, settingsHref } from "./settings-navigation";
 import { formatStripeMinorAmount } from "./billing-format";
 import { PaidFeatureNotice, usePaidFeatureErrorMessage } from "../../billing";
 import { GuestProjectsDialog, GuestProjectsField, useShareableProjects } from "./guest-projects";
+import { ExternalAIBadge, isExternalAIMember } from "../../members/external-ai-badge";
 import {
   isSingleSeatInvitePreview,
   purchasedSeatIsReadyForInvitation,
@@ -213,6 +216,24 @@ function useRoleLabels() {
   } as const;
 }
 
+const MEMBER_KINDS: MemberKind[] = ["human", "external_ai"];
+
+function useKindLabels(): Record<MemberKind, { label: string; description: string; icon: typeof User }> {
+  const { t } = useT("settings");
+  return {
+    human: {
+      label: t(($) => $.members.kinds.human.label),
+      description: t(($) => $.members.kinds.human.description),
+      icon: User,
+    },
+    external_ai: {
+      label: t(($) => $.members.kinds.external_ai.label),
+      description: t(($) => $.members.kinds.external_ai.description),
+      icon: Bot,
+    },
+  };
+}
+
 function MemberRow({
   member,
   canManage,
@@ -223,6 +244,7 @@ function MemberRow({
   isSelf,
   busy,
   onRoleChange,
+  onKindChange,
   onManageProjects,
   onRemove,
 }: {
@@ -239,12 +261,16 @@ function MemberRow({
   isSelf: boolean;
   busy: boolean;
   onRoleChange: (role: MemberRole) => void;
+  /** Changes the identity type; gated like a role change. */
+  onKindChange: (kind: MemberKind) => void;
   onManageProjects: () => void;
   onRemove: () => void;
 }) {
   const { t } = useT("settings");
   const locale = useLocale();
   const roleConfig = useRoleLabels();
+  const kindConfig = useKindLabels();
+  const memberKind: MemberKind = isExternalAIMember(member) ? "external_ai" : "human";
   const rc = roleConfig[member.role];
   const RoleIcon = rc.icon;
   const canEditRole = canManage && !isSelf && (member.role !== "owner" || canManageOwners);
@@ -271,6 +297,7 @@ function MemberRow({
               {t(($) => $.members.you)}
             </Badge>
           ) : null}
+          {memberKind === "external_ai" ? <ExternalAIBadge /> : null}
           {isGuest && projectNames.length > 0 ? (
             <span className="truncate text-caption text-muted-foreground">
               {projectNames.join(t(($) => $.members.list_separator))}
@@ -345,6 +372,30 @@ function MemberRow({
                 })}
               </DropdownMenuGroup>
             )}
+            {canEditRole && (
+              <>
+                <DropdownMenuSeparator />
+                <DropdownMenuGroup>
+                  <DropdownMenuLabel>{t(($) => $.members.change_kind)}</DropdownMenuLabel>
+                  {MEMBER_KINDS.map((kind) => {
+                    const Icon = kindConfig[kind].icon;
+                    const current = memberKind === kind;
+                    return (
+                      <DropdownMenuItem
+                        key={kind}
+                        onClick={() => {
+                          if (!current) onKindChange(kind);
+                        }}
+                        title={kindConfig[kind].description}
+                      >
+                        {current ? <Check className="h-3.5 w-3.5" /> : <Icon className="h-3.5 w-3.5" />}
+                        <span>{kindConfig[kind].label}</span>
+                      </DropdownMenuItem>
+                    );
+                  })}
+                </DropdownMenuGroup>
+              </>
+            )}
             {canEditRole && isGuest && (
               <>
                 <DropdownMenuSeparator />
@@ -391,7 +442,10 @@ function InvitationRow({
         <Mail className="size-4 text-muted-foreground" aria-hidden="true" />
       </div>
       <div className="min-w-0 flex-1">
-        <div className="truncate text-body font-medium">{invitation.invitee_email}</div>
+        <div className="flex min-w-0 items-center gap-2">
+          <span className="truncate text-body font-medium">{invitation.invitee_email}</span>
+          {isExternalAIMember(invitation) ? <ExternalAIBadge /> : null}
+        </div>
         <div className="truncate text-caption text-muted-foreground">
           {t(($) => $.members.invitation_meta, {
             sent: new Date(invitation.created_at).toLocaleDateString(locale),
@@ -482,6 +536,7 @@ export function MembersTab() {
   const { t: billingT } = useT("billing");
   const locale = useLocale();
   const roleConfig = useRoleLabels();
+  const kindConfig = useKindLabels();
   const user = useAuthStore((s) => s.user);
   const workspace = useCurrentWorkspace();
   const qc = useQueryClient();
@@ -525,6 +580,7 @@ export function MembersTab() {
   const [memberQuery, setMemberQuery] = useState("");
   const [inviteEmail, setInviteEmail] = useState("");
   const [inviteRole, setInviteRole] = useState<MemberRole>("member");
+  const [inviteKind, setInviteKind] = useState<MemberKind>("human");
   const [inviteProjects, setInviteProjects] = useState<string[]>([]);
   // Turning a member into a guest, or changing a guest's projects.
   const [projectsDialog, setProjectsDialog] = useState<{
@@ -727,17 +783,22 @@ export function MembersTab() {
   );
 
   const sendInvitation = useCallback(
-    async (email: string, role: MemberRole, projectIds?: string[]) => {
+    async (email: string, role: MemberRole, projectIds?: string[], kind: MemberKind = "human") => {
       if (!workspace) return;
+      // An older server ignores kind; human is its only kind anyway.
+      const kindField = kind === "external_ai" ? { kind } : {};
       await api.createMember(
         workspace.id,
-        role === "guest" ? { email, role, project_ids: projectIds } : { email, role },
+        role === "guest"
+          ? { email, role, project_ids: projectIds, ...kindField }
+          : { email, role, ...kindField },
       );
       // The invitation is out, however it was sent (directly, after an
       // upgrade, or after buying a seat): nothing held for it still waits.
       clearUpgradeInvitesFor(workspace.slug, email);
       setInviteEmail("");
       setInviteRole("member");
+      setInviteKind("human");
       setInviteProjects([]);
       await qc.invalidateQueries({
         queryKey: workspaceKeys.invitations(wsId),
@@ -759,6 +820,16 @@ export function MembersTab() {
       // Crossing the guest line takes or frees a member slot.
       void qc.invalidateQueries({ queryKey: memberLimitKeys.all(wsId) });
       toast.success(t(($) => $.members.toast_role_updated));
+    },
+    [qc, t, workspace, wsId],
+  );
+
+  const changeKind = useCallback(
+    async (memberId: string, kind: MemberKind) => {
+      if (!workspace) return;
+      await api.updateMember(workspace.id, memberId, { kind });
+      await qc.invalidateQueries({ queryKey: workspaceKeys.members(wsId) });
+      toast.success(t(($) => $.members.toast_kind_updated));
     },
     [qc, t, workspace, wsId],
   );
@@ -859,15 +930,16 @@ export function MembersTab() {
     role: MemberRole,
     {
       projectIds,
+      kind = "human",
       retryLimitRefusals = 0,
-    }: { projectIds?: string[]; retryLimitRefusals?: number } = {},
+    }: { projectIds?: string[]; kind?: MemberKind; retryLimitRefusals?: number } = {},
   ): Promise<boolean> => {
     if (!workspace) return false;
     setInviteLoading(true);
     try {
       for (let attempt = 0; ; attempt++) {
         try {
-          await sendInvitation(email, role, projectIds);
+          await sendInvitation(email, role, projectIds, kind);
           break;
         } catch (retryable) {
           if (!isMemberLimitReachedError(retryable) || attempt >= retryLimitRefusals) throw retryable;
@@ -906,6 +978,7 @@ export function MembersTab() {
   const handleInviteMember = () =>
     inviteMember(inviteEmail.trim(), inviteRole, {
       projectIds: inviteRole === "guest" ? inviteProjects : undefined,
+      kind: inviteKind,
     });
 
   // Why an invitation could not be sent even after paying, checked before
@@ -1154,6 +1227,17 @@ export function MembersTab() {
         return;
       }
       toast.error(e instanceof Error ? e.message : t(($) => $.members.toast_role_failed));
+    } finally {
+      setMemberActionId(null);
+    }
+  };
+
+  const handleKindChange = async (member: MemberWithUser, kind: MemberKind) => {
+    setMemberActionId(member.id);
+    try {
+      await changeKind(member.id, kind);
+    } catch (e) {
+      toast.error(e instanceof Error ? e.message : t(($) => $.members.toast_kind_failed));
     } finally {
       setMemberActionId(null);
     }
@@ -1428,6 +1512,7 @@ export function MembersTab() {
                     isSelf={m.user_id === user?.id}
                     busy={memberActionId === m.id}
                     onRoleChange={(role) => handleRoleChange(m, role)}
+                    onKindChange={(kind) => void handleKindChange(m, kind)}
                     onManageProjects={() => setProjectsDialog({ member: m, mode: "edit" })}
                     onRemove={() => handleRemoveMember(m)}
                   />
@@ -1551,6 +1636,44 @@ export function MembersTab() {
                   </label>
                 ))}
               </div>
+            </fieldset>
+            <fieldset className="space-y-1.5">
+              <legend className="mb-1.5 text-body leading-none font-medium">
+                {t(($) => $.members.kind_label)}
+              </legend>
+              <div className="grid grid-cols-2 gap-2">
+                {MEMBER_KINDS.map((kind) => {
+                  const Icon = kindConfig[kind].icon;
+                  return (
+                    <label
+                      key={kind}
+                      title={kindConfig[kind].description}
+                      className={cn(
+                        "flex cursor-pointer items-center gap-2 rounded-lg border px-3 py-2 text-body transition-colors",
+                        inviteKind === kind
+                          ? "border-foreground"
+                          : "border-border hover:bg-surface-hover",
+                      )}
+                    >
+                      <input
+                        type="radio"
+                        name="invite-kind"
+                        value={kind}
+                        checked={inviteKind === kind}
+                        onChange={() => setInviteKind(kind)}
+                        className="size-3.5 shrink-0 accent-foreground"
+                      />
+                      <Icon className="size-3.5 shrink-0 text-muted-foreground" aria-hidden="true" />
+                      <span className="truncate font-medium">{kindConfig[kind].label}</span>
+                    </label>
+                  );
+                })}
+              </div>
+              {inviteKind === "external_ai" ? (
+                <p className="text-caption text-muted-foreground">
+                  {kindConfig.external_ai.description}
+                </p>
+              ) : null}
             </fieldset>
             {inviteRole === "guest" && guestAccess.state === "unavailable" ? (
               <PaidFeatureNotice state="unavailable" feature="guests" workspaceId={wsId} />

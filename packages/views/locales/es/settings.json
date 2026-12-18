@@ -1751,6 +1751,8 @@
     "toast_invitation_revoke_failed": "Error al revocar la invitación",
     "toast_role_updated": "Rol actualizado",
     "toast_role_failed": "Error al actualizar el miembro",
+    "toast_kind_updated": "Tipo de miembro actualizado",
+    "toast_kind_failed": "No se pudo actualizar el tipo de miembro",
     "toast_member_removed": "Miembro eliminado",
     "toast_member_remove_failed": "Error al eliminar el miembro",
     "remove_member_title": "¿Eliminar a {{name}}?",
@@ -1759,6 +1761,7 @@
     "confirm_cancel": "Cancelar",
     "confirm_action": "Confirmar",
     "change_role": "Cambiar rol",
+    "change_kind": "Cambiar tipo",
     "remove_action": "Eliminar del espacio de trabajo",
     "cannot_demote_last_owner_title": "Promueve a otro miembro a propietario primero: un espacio de trabajo debe conservar al menos un propietario.",
     "roles": {
@@ -1809,6 +1812,17 @@
     "pending_label": "Invitaciones pendientes",
     "revoke_invitation_aria": "Revocar invitación de {{email}}",
     "role_label": "Rol",
+    "kind_label": "Tipo",
+    "kinds": {
+      "human": {
+        "label": "Persona",
+        "description": "Una persona que inicia sesión en Multica"
+      },
+      "external_ai": {
+        "label": "IA externa",
+        "description": "Un asistente de IA fuera de Multica (ChatGPT, Grok, Gemini) con su propia cuenta. No es un agente del espacio de trabajo."
+      }
+    },
     "search_placeholder": "Buscar por nombre o correo electrónico",
     "seats_used": "{{used}} de {{purchased}} puestos usados",
     "share_links_description": "Cualquiera con el enlace puede unirse con el rol elegido hasta que caduque o lo revoques.",

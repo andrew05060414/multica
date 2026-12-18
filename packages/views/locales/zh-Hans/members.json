@@ -19,5 +19,8 @@
     "breadcrumb_fallback": "成员",
     "not_found_title": "未找到该成员",
     "not_found_description": "该成员可能已经离开工作区。"
+  },
+  "kind": {
+    "external_ai": "外部 AI"
   }
 }

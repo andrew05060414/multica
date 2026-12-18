@@ -1571,6 +1571,8 @@
     "toast_invitation_revoke_failed": "초대를 취소하지 못했습니다",
     "toast_role_updated": "역할을 업데이트했습니다",
     "toast_role_failed": "멤버를 업데이트하지 못했습니다",
+    "toast_kind_updated": "멤버 유형을 업데이트했습니다",
+    "toast_kind_failed": "멤버 유형을 업데이트하지 못했습니다",
     "toast_member_removed": "멤버를 제거했습니다",
     "toast_member_remove_failed": "멤버를 제거하지 못했습니다",
     "remove_member_title": "{{name}} 님을 제거할까요?",
@@ -1579,6 +1581,7 @@
     "confirm_cancel": "취소",
     "confirm_action": "확인",
     "change_role": "역할 변경",
+    "change_kind": "유형 변경",
     "remove_action": "워크스페이스에서 제거",
     "cannot_demote_last_owner_title": "먼저 다른 멤버를 소유자로 승격하세요. 워크스페이스에는 최소 한 명의 소유자가 필요합니다.",
     "roles": {
@@ -1626,6 +1629,17 @@
     "no_share_links": "아직 공유 링크가 없습니다.",
     "email_label": "이메일",
     "role_label": "역할",
+    "kind_label": "유형",
+    "kinds": {
+      "human": {
+        "label": "사람",
+        "description": "Multica에 로그인하는 사람"
+      },
+      "external_ai": {
+        "label": "외부 AI",
+        "description": "Multica 밖에서 동작하는 AI 어시스턴트(ChatGPT, Grok, Gemini 등)로, 자체 계정으로 로그인합니다. 워크스페이스 에이전트가 아닙니다."
+      }
+    },
     "expiry_label": "만료",
     "you": "나",
     "joined": "{{date}} 참여",

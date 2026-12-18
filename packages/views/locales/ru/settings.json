@@ -1783,6 +1783,8 @@
     "toast_invitation_revoke_failed": "Не удалось отозвать приглашение",
     "toast_role_updated": "Роль обновлена",
     "toast_role_failed": "Не удалось обновить участника",
+    "toast_kind_updated": "Тип участника обновлён",
+    "toast_kind_failed": "Не удалось обновить тип участника",
     "toast_member_removed": "Участник удалён",
     "toast_member_remove_failed": "Не удалось удалить участника",
     "remove_member_title": "Удалить {{name}}?",
@@ -1791,6 +1793,7 @@
     "confirm_cancel": "Отмена",
     "confirm_action": "Подтвердить",
     "change_role": "Изменить роль",
+    "change_kind": "Изменить тип",
     "remove_action": "Удалить из рабочего пространства",
     "cannot_demote_last_owner_title": "Сначала назначьте владельцем другого участника — в рабочем пространстве должен оставаться хотя бы один владелец.",
     "roles": {
@@ -1838,6 +1841,17 @@
     "no_share_links": "Пока нет ссылок для приглашения.",
     "email_label": "Email",
     "role_label": "Роль",
+    "kind_label": "Тип",
+    "kinds": {
+      "human": {
+        "label": "Человек",
+        "description": "Человек, который входит в Multica"
+      },
+      "external_ai": {
+        "label": "Внешний ИИ",
+        "description": "ИИ-ассистент вне Multica (ChatGPT, Grok, Gemini) со своей учётной записью. Не агент рабочего пространства."
+      }
+    },
     "expiry_label": "Истекает через",
     "you": "Вы",
     "joined": "Присоединился(-ась) {{date}}",

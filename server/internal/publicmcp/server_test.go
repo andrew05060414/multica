@@ -150,6 +150,7 @@ func newFakeBackend(t *testing.T, calls *[]recordedCall) http.Handler {
 			"id":            "iss-99",
 			"identifier":    "ACM-99",
 			"title":         body["title"],
+			"label_ids":     body["label_ids"],
 			"assignee_type": body["assignee_type"],
 			"assignee_id":   body["assignee_id"],
 		})
@@ -495,6 +496,26 @@ func TestWorkspaceBindingPreventsCrossWorkspaceAccess(t *testing.T) {
 	wsList, _ := payload3["workspaces"].([]any)
 	if len(wsList) != 1 {
 		t.Fatalf("locked list_workspaces len = %d, want 1", len(wsList))
+	}
+}
+
+func TestCreateIssueInbox(t *testing.T) {
+	var calls []recordedCall
+	svc := New(Config{Backend: newFakeBackend(t, &calls)})
+	pat := middleware.PATAuth{UserID: "user-1", Scopes: []string{auth.PATScopeMCPRead, auth.PATScopeMCPWrite}}
+	for _, name := range []string{"to:dot-2", "to:unknown"} {
+		rec := postMCP(t, svc, "/w/acme/mcp", pat, map[string]any{
+			"jsonrpc": "2.0", "id": 1, "method": "tools/call",
+			"params": map[string]any{"name": toolCreateIssue, "arguments": map[string]any{"label": name, "title": "Review import limits"}},
+		})
+		payload, failed := decodeToolPayload(t, rec)
+		if name == "to:unknown" {
+			if !failed {
+				t.Errorf("created a misrouted issue: %v", payload)
+			}
+		} else if failed || !strings.Contains(rec.Body.String(), "708f5ae3-b04f-463b-a3e5-9dbaaa3478ee") {
+			t.Errorf("missing inbox label: %v", payload)
+		}
 	}
 }
 

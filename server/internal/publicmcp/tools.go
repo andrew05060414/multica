@@ -252,6 +252,7 @@ func init() {
 					"properties": map[string]any{
 						"workspace":       wsProp,
 						"title":           strProp("Issue title."),
+						"label":           strProp("Exact existing issue label, e.g. to:dot-2. Attach it at creation for a polled inbox. Labels alone do not wake an agent."),
 						"description":     strProp("Markdown issue description."),
 						"status":          strProp("Status key (e.g. backlog, todo, in_progress). Defaults to workspace default."),
 						"priority":        strProp("Priority: urgent, high, medium, low, or none."),

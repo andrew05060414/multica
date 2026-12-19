@@ -593,6 +593,15 @@ func (s *Service) resolveActAsAssociate(w http.ResponseWriter, r *http.Request, 
 		writeJSONError(w, http.StatusForbidden, "only associates can be connected on someone else's behalf")
 		return pgtype.UUID{}, false
 	}
+	account, err := s.queries.GetUser(r.Context(), target.UserID)
+	if err != nil {
+		writeJSONError(w, http.StatusInternalServerError, "failed to verify associate account")
+		return pgtype.UUID{}, false
+	}
+	if !auth.IsAssociateEmail(account.Email) {
+		writeJSONError(w, http.StatusForbidden, "only dedicated associate accounts allow delegated access")
+		return pgtype.UUID{}, false
+	}
 	return actAs, true
 }
 

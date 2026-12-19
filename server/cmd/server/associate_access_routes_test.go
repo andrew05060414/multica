@@ -160,6 +160,10 @@ func TestAssociateAccessEndToEnd(t *testing.T) {
 	if rec := authorize(ownerJWT, plainUser); rec.Code != http.StatusForbidden {
 		t.Fatalf("owner acting as a human: %d %s", rec.Code, rec.Body.String())
 	}
+	fx.Exec(t, "UPDATE member SET kind = 'associate' WHERE workspace_id = $1 AND user_id = $2", ws, plainUser)
+	if rec := authorize(ownerJWT, plainUser); rec.Code != http.StatusForbidden {
+		t.Fatalf("delegating a personal account after relabeling: %d", rec.Code)
+	}
 	rec = authorize(ownerJWT, associate.UserID)
 	if rec.Code != http.StatusOK {
 		t.Fatalf("owner acting as associate: %d %s", rec.Code, rec.Body.String())

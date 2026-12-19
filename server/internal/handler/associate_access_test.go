@@ -36,6 +36,9 @@ func associateAccessRequest(method, memberID, suffix string, body any) *http.Req
 // skips onboarding and joins as a plain member of kind associate.
 func TestCreateAssociate_NoEmailNoSignIn(t *testing.T) {
 	member := createAssociateForTest(t, "Dot-9")
+	req := withURLParams(newRequest("PATCH", "/api/workspaces/"+testWorkspaceID+"/members/"+member.ID,
+		map[string]string{"kind": "human"}), "id", testWorkspaceID, "memberId", member.ID)
+	testutil.Call(t, testHandler.UpdateMember, req).Want(http.StatusBadRequest)
 	if member.Kind != MemberKindAssociate || member.Role != "member" {
 		t.Fatalf("got kind %q role %q, want associate member", member.Kind, member.Role)
 	}
@@ -109,6 +112,16 @@ func TestAssociateAccessKeys_RejectHumanMember(t *testing.T) {
 	testutil.Call(t, testHandler.GetAssociateAccess,
 		associateAccessRequest("GET", uuid.NewString(), "", nil),
 	).Want(http.StatusNotFound)
+}
+
+func TestAssociateAccessKeys_RejectRelabeledAccount(t *testing.T) {
+	_, memberID := createEphemeralMember(t, testWorkspaceID, "personal", "member")
+	dbfx.Exec(t, "UPDATE member SET kind = 'associate' WHERE id = $1", memberID)
+	rec := testutil.Call(t, testHandler.CreateAssociateAccessKey,
+		associateAccessRequest("POST", memberID, "/keys", CreateAssociateAccessKeyRequest{}))
+	if rec.Code != http.StatusBadRequest {
+		t.Fatalf("personal account key request returned %d, want 400", rec.Code)
+	}
 }
 
 // Removing an associate revokes every key it holds in that workspace.

@@ -32,7 +32,7 @@ import (
 
 // AssociateEmailDomain is the reserved domain of accounts created for
 // associates. .invalid can never receive mail, so no sign-in code reaches it.
-const AssociateEmailDomain = "associate.multica.invalid"
+const AssociateEmailDomain = auth.AssociateEmailDomain
 
 // ErrAssociateSignIn is returned when someone tries to sign in as an associate.
 const ErrAssociateSignIn = "associates sign in with an access key or an admin-approved connection, not by email"
@@ -40,7 +40,7 @@ const ErrAssociateSignIn = "associates sign in with an access key or an admin-ap
 // IsAssociateEmail reports whether email belongs to an account created for an
 // associate, which never signs in.
 func IsAssociateEmail(email string) bool {
-	return strings.HasSuffix(strings.ToLower(strings.TrimSpace(email)), "@"+AssociateEmailDomain)
+	return auth.IsAssociateEmail(email)
 }
 
 type CreateAssociateRequest struct {
@@ -206,6 +206,15 @@ func (h *Handler) associateTarget(w http.ResponseWriter, r *http.Request) (db.Me
 	}
 	if target.Kind != MemberKindAssociate {
 		writeError(w, http.StatusBadRequest, "access keys and approved connections are only for associates")
+		return db.Member{}, false
+	}
+	account, err := h.Queries.GetUser(r.Context(), target.UserID)
+	if err != nil {
+		writeError(w, http.StatusInternalServerError, "failed to verify associate account")
+		return db.Member{}, false
+	}
+	if !auth.IsAssociateEmail(account.Email) {
+		writeError(w, http.StatusBadRequest, "only dedicated associate accounts allow delegated access")
 		return db.Member{}, false
 	}
 	return target, true

@@ -871,6 +871,17 @@ func (h *Handler) UpdateMember(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	roleChanged := role != target.Role
+	if kind != "" && kind != target.Kind && target.Kind == MemberKindAssociate {
+		account, err := h.Queries.GetUser(r.Context(), target.UserID)
+		if err != nil {
+			writeError(w, http.StatusInternalServerError, "failed to verify associate account")
+			return
+		}
+		if IsAssociateEmail(account.Email) {
+			writeError(w, http.StatusBadRequest, "dedicated associate accounts cannot sign in as people")
+			return
+		}
+	}
 
 	if target.Role == "owner" && role != "owner" {
 		members, err := h.Queries.ListMembers(r.Context(), target.WorkspaceID)

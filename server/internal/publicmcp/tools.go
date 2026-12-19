@@ -146,6 +146,7 @@ func init() {
 						"project_id":  strProp("Filter by project UUID."),
 						"status":      strProp("Comma-separated status keys (e.g. todo,in_progress,in_review)."),
 						"priority":    strProp("Comma-separated priorities (urgent,high,medium,low,none)."),
+						"label":       strProp("Exact issue label name, e.g. to:dot-2. Filters before pagination. A routing label does not confer permission or claim a task."),
 						"assignee_id": strProp("Filter by assignee UUID. For members, use user_id from list_members; for agents or squads, use id from list_agents_and_squads."),
 						"open_only":   boolProp("Only return non-closed issues (default false)."),
 						"limit":       intProp("Page size (default 25, max 50)."),

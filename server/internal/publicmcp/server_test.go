@@ -128,8 +128,15 @@ func newFakeBackend(t *testing.T, calls *[]recordedCall) http.Handler {
 			"total": 1,
 		})
 	})
+	r.Get("/api/labels", func(w http.ResponseWriter, req *http.Request) {
+		writeJSON(w, http.StatusOK, map[string]any{"labels": []map[string]string{{"id": "708f5ae3-b04f-463b-a3e5-9dbaaa3478ee", "name": "to:dot-2"}}})
+	})
 	r.Get("/api/issues", func(w http.ResponseWriter, req *http.Request) {
 		record(req)
+		if req.URL.Query().Get("label_ids") == "708f5ae3-b04f-463b-a3e5-9dbaaa3478ee" {
+			writeJSON(w, http.StatusOK, map[string]any{"issues": []map[string]any{{"identifier": "ACM-99"}}, "total": 1})
+			return
+		}
 		writeJSON(w, http.StatusOK, map[string]any{
 			"issues": []map[string]any{
 				{"id": "iss-1", "identifier": "ACM-42", "title": "MCP support", "status": "in_progress", "project_id": "proj-1"},
@@ -488,6 +495,26 @@ func TestWorkspaceBindingPreventsCrossWorkspaceAccess(t *testing.T) {
 	wsList, _ := payload3["workspaces"].([]any)
 	if len(wsList) != 1 {
 		t.Fatalf("locked list_workspaces len = %d, want 1", len(wsList))
+	}
+}
+
+func TestListIssuesInbox(t *testing.T) {
+	var calls []recordedCall
+	svc := New(Config{Backend: newFakeBackend(t, &calls)})
+	pat := middleware.PATAuth{UserID: "user-1", Scopes: []string{auth.PATScopeMCPRead}}
+	for _, name := range []string{"to:dot-2", "to:unknown", " "} {
+		rec := postMCP(t, svc, "/w/acme/mcp", pat, map[string]any{
+			"jsonrpc": "2.0", "id": 1, "method": "tools/call",
+			"params": map[string]any{"name": toolListIssues, "arguments": map[string]any{"label": name, "status": "todo"}},
+		})
+		payload, failed := decodeToolPayload(t, rec)
+		if name != "to:dot-2" {
+			if !failed {
+				t.Errorf("unexpected unfiltered inbox: %v", payload)
+			}
+		} else if failed || !strings.Contains(rec.Body.String(), "ACM-99") {
+			t.Errorf("wrong inbox: %v", payload)
+		}
 	}
 }
 

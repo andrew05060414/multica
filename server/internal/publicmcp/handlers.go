@@ -530,6 +530,31 @@ func extractMentionedDocIDs(text string, maxCount int) []string {
 
 func (s *Service) handleListIssues(ctx context.Context, cc *callContext, ws workspaceSummary, args map[string]any) (any, error) {
 	params := url.Values{}
+	if _, supplied := args["label"]; supplied {
+		name := strings.TrimSpace(stringArg(args, "label"))
+		if name == "" {
+			return nil, fmt.Errorf("label must be a non-empty issue label name")
+		}
+		var result struct {
+			Labels []struct{ ID, Name string }
+		}
+		if err := s.invokeJSON(ctx, cc, http.MethodGet, "/api/labels?resource_type=issue", ws.ID, nil, nil, &result); err != nil {
+			return nil, err
+		}
+		var id string
+		for _, label := range result.Labels {
+			if label.Name == name {
+				if id != "" {
+					return nil, fmt.Errorf("ambiguous issue label")
+				}
+				id = label.ID
+			}
+		}
+		if id == "" {
+			return nil, fmt.Errorf("issue label not found in this workspace")
+		}
+		params.Set("label_ids", id)
+	}
 	if v := stringArg(args, "project_id"); v != "" {
 		params.Set("project_id", v)
 	}

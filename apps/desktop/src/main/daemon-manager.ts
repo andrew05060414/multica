@@ -1028,7 +1028,7 @@ async function mintPat(jwt: string): Promise<string> {
       Authorization: `Bearer ${jwt}`,
     },
     // Omit expires_in_days → server treats as null → non-expiring PAT.
-    body: JSON.stringify({ name: "Multica Desktop" }),
+    body: JSON.stringify({ name: `Multica Desktop · ${hostname()} · ${process.platform} · daemon` }),
   });
   if (!res.ok) {
     const body = await res.text().catch(() => "");

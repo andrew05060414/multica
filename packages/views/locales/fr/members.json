@@ -20,5 +20,8 @@
     "breadcrumb_fallback": "Membre",
     "not_found_title": "Membre introuvable",
     "not_found_description": "Ce membre a peut-être quitté l'espace de travail."
+  },
+  "kind": {
+    "associate": "Associé"
   }
 }

@@ -267,6 +267,93 @@ describe("MembersTab", () => {
     expect(screen.getByRole("dialog", { name: "Invite member" })).toBeInTheDocument();
   });
 
+  it("labels associates and invitations, and nobody else", async () => {
+    data.members = [
+      ...data.members,
+      { ...member("user-4", "Dot Zero", "member"), kind: "associate" },
+    ];
+    data.invitations = [
+      ...data.invitations,
+      {
+        ...(data.invitations[0] as Record<string, unknown>),
+        id: "inv-2",
+        invitee_email: "grok@acme.dev",
+        kind: "associate",
+      },
+    ];
+    const user = userEvent.setup();
+    renderWithI18n(<MembersTab />);
+
+    // One badge: Dot Zero's. Members without a kind are human.
+    expect(screen.getAllByText("Associate")).toHaveLength(1);
+
+    await user.click(screen.getByRole("tab", { name: /Pending invitations\s*2/ }));
+    expect(screen.getAllByText("Associate")).toHaveLength(1);
+    expect(screen.getByText("grok@acme.dev")).toBeInTheDocument();
+  });
+
+  it("invites an associate when that type is picked", async () => {
+    mockCreateMember.mockResolvedValue({});
+    const user = userEvent.setup();
+    renderWithI18n(<MembersTab />);
+
+    await user.click(screen.getByRole("button", { name: "Invite member" }));
+    const dialog = await screen.findByRole("dialog", { name: "Invite member" });
+    await user.type(within(dialog).getByRole("textbox", { name: "Email" }), "dot@acme.dev");
+    await user.click(within(dialog).getByRole("radio", { name: "Associate" }));
+    await user.click(within(dialog).getByRole("button", { name: "Invite" }));
+
+    await waitFor(() =>
+      expect(mockCreateMember).toHaveBeenCalledWith("ws-1", {
+        email: "dot@acme.dev",
+        role: "member",
+        kind: "associate",
+      }),
+    );
+  });
+
+  it("hides dedicated addresses and offers connection management", async () => {
+    const email = "dot@associate.multica.invalid";
+    data.members = [...data.members, { ...member("user-4", "Dot Zero", "member"), kind: "associate", email }];
+    const user = userEvent.setup();
+    renderWithI18n(<MembersTab />);
+    expect(screen.queryByText(email)).toBeNull();
+    expect(screen.getByText("Never signs in")).toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "Actions for Dot Zero" }));
+    expect(await screen.findByRole("menuitem", { name: "Connection" })).toBeInTheDocument();
+  });
+  it("filters associates independently of permission roles", async () => {
+    data.members = [...data.members, { ...member("user-4", "Dot Zero", "member"), kind: "associate" }];
+    const user = userEvent.setup();
+    renderWithI18n(<MembersTab />);
+    await user.click(screen.getByRole("tab", { name: /Associates\s*1/ }));
+    expect(screen.getByText("Dot Zero")).toBeInTheDocument();
+    expect(screen.queryByText("Alan Turing")).toBeNull();
+  });
+
+  it("lets a manager switch a member to an associate and back", async () => {
+    mockUpdateMember.mockResolvedValue({});
+    data.members = [
+      ...data.members,
+      { ...member("user-4", "Dot Zero", "member"), kind: "associate" },
+    ];
+    const user = userEvent.setup();
+    renderWithI18n(<MembersTab />);
+
+    await user.click(screen.getByRole("button", { name: "Actions for Alan Turing" }));
+    await user.click(await screen.findByRole("menuitem", { name: /Associate/ }));
+    await waitFor(() =>
+      expect(mockUpdateMember).toHaveBeenCalledWith("ws-1", "m-user-3", { kind: "associate" }),
+    );
+
+    await user.click(screen.getByRole("button", { name: "Actions for Dot Zero" }));
+    await user.click(await screen.findByRole("menuitem", { name: /Human/ }));
+    await waitFor(() =>
+      expect(mockUpdateMember).toHaveBeenCalledWith("ws-1", "m-user-4", { kind: "human" }),
+    );
+    expect(mockUpdateMember).toHaveBeenCalledTimes(2);
+  });
+
   it("links seat usage to billing when subscriptions are on", () => {
     configStore
       .getState()
@@ -286,7 +373,8 @@ describe("MembersTab", () => {
       .getState()
       .setFeatureFlags({ [BILLING_WORKSPACE_SUBSCRIPTIONS_FLAG]: true });
     data.summary = {
-      entitlement: { currentPeriodEnd: "2027-01-04T00:00:00Z" },
+      // Local noon keeps the displayed calendar date stable across timezones.
+      entitlement: { currentPeriodEnd: new Date(2027, 0, 4, 12).toISOString() },
       seatCapacity: { used: 3, reserved: 1, purchased: 5 },
     };
     const user = userEvent.setup();

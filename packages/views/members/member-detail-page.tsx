@@ -44,6 +44,7 @@ import {
   ObjectProperty,
 } from "../layout/object-page";
 import { AppLink } from "../navigation";
+import { AssociateBadge, isAssociateMember, isManagedAssociate } from "./associate-badge";
 import { useLocale, useT } from "../i18n";
 
 const LAYOUT_ID = "multica_member_detail_layout";
@@ -145,6 +146,7 @@ function MemberIssues({
             profileLink={false}
           />
           <span className="truncate">{member.name}</span>
+          {isAssociateMember(member) ? <AssociateBadge /> : null}
         </span>
       }
       actions={<div ref={setToolsSlot} className="flex items-center gap-1" />}
@@ -280,11 +282,13 @@ function MemberProperties({ member }: { member: MemberWithUser }) {
             <RoleLabel role={member.role} />
           </span>
         </ObjectProperty>
-        <ObjectProperty label={t(($) => $.detail.email)}>
-          <span className="truncate select-text" title={member.email}>
-            {member.email}
-          </span>
-        </ObjectProperty>
+        {!isManagedAssociate(member) && (
+          <ObjectProperty label={t(($) => $.detail.email)}>
+            <span className="truncate select-text" title={member.email}>
+              {member.email}
+            </span>
+          </ObjectProperty>
+        )}
         {Number.isFinite(joined.getTime()) && (
           <ObjectProperty label={t(($) => $.detail.joined)}>
             <span className="truncate">{joined.toLocaleDateString(locale)}</span>

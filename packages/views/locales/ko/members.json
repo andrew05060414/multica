@@ -19,5 +19,8 @@
     "breadcrumb_fallback": "멤버",
     "not_found_title": "멤버를 찾을 수 없습니다",
     "not_found_description": "이 멤버가 워크스페이스를 떠났을 수 있습니다."
+  },
+  "kind": {
+    "associate": "어소시에이트"
   }
 }

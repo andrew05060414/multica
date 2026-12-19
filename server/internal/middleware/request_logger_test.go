@@ -225,3 +225,17 @@ func TestIsSoftNotFound(t *testing.T) {
 		}
 	}
 }
+
+func TestRedactWebhookPath_AssociateAccessLink(t *testing.T) {
+	t.Parallel()
+	cases := []struct{ in, want string }{
+		{"/w/acme/mcp/k/mul_secret", "/w/acme/mcp/k/[redacted]"},
+		{"/api/w/acme/mcp/k/mul_secret", "/api/w/acme/mcp/k/[redacted]"},
+		{"/w/acme/mcp", "/w/acme/mcp"},
+	}
+	for _, tc := range cases {
+		if got := redactWebhookPath(tc.in); got != tc.want {
+			t.Errorf("redactWebhookPath(%q) = %q, want %q", tc.in, got, tc.want)
+		}
+	}
+}

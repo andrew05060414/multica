@@ -684,6 +684,7 @@ func newWorkspaceMemberInviteTestCmd() *cobra.Command {
 	cmd.Flags().String("workspace-id", "", "")
 	cmd.Flags().String("profile", "", "")
 	cmd.Flags().String("role", "member", "")
+	cmd.Flags().String("kind", "human", "")
 	cmd.Flags().String("output", "json", "")
 	return cmd
 }
@@ -730,6 +731,9 @@ func TestRunWorkspaceMemberInvitePostsInvitation(t *testing.T) {
 	}
 	if gotBody["role"] != "member" {
 		t.Fatalf("body role = %v, want member (default)", gotBody["role"])
+	}
+	if gotBody["kind"] != "human" {
+		t.Fatalf("body kind = %v, want human (default)", gotBody["kind"])
 	}
 }
 
@@ -796,5 +800,100 @@ func TestRunWorkspaceMemberInviteRejectsUnknownRole(t *testing.T) {
 	_ = cmd.Flags().Set("role", "superuser")
 	if err := runWorkspaceMemberInvite(cmd, []string{"alice@example.com"}); err == nil {
 		t.Fatal("expected error for unknown --role, got nil")
+	}
+}
+
+func TestRunWorkspaceMemberInviteSendsAssociateKind(t *testing.T) {
+	redirectTestHome(t, t.TempDir())
+	t.Setenv("MULTICA_TOKEN", "test-token")
+	t.Setenv("MULTICA_WORKSPACE_ID", "workspace-123")
+
+	var gotBody map[string]any
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if err := json.NewDecoder(r.Body).Decode(&gotBody); err != nil {
+			t.Fatalf("decode request body: %v", err)
+		}
+		w.Header().Set("Content-Type", "application/json")
+		_ = json.NewEncoder(w).Encode(map[string]any{"invitee_email": "dot@example.com", "role": "member", "kind": "associate", "status": "pending"})
+	}))
+	defer srv.Close()
+	t.Setenv("MULTICA_SERVER_URL", srv.URL)
+
+	cmd := newWorkspaceMemberInviteTestCmd()
+	_ = cmd.Flags().Set("kind", "associate")
+	if err := runWorkspaceMemberInvite(cmd, []string{"dot@example.com"}); err != nil {
+		t.Fatalf("runWorkspaceMemberInvite: %v", err)
+	}
+	if gotBody["kind"] != "associate" {
+		t.Fatalf("body kind = %v, want associate", gotBody["kind"])
+	}
+}
+
+func TestRunWorkspaceMemberInviteRejectsUnknownKind(t *testing.T) {
+	redirectTestHome(t, t.TempDir())
+	t.Setenv("MULTICA_TOKEN", "test-token")
+	t.Setenv("MULTICA_WORKSPACE_ID", "workspace-123")
+
+	called := false
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		called = true
+	}))
+	defer srv.Close()
+	t.Setenv("MULTICA_SERVER_URL", srv.URL)
+
+	cmd := newWorkspaceMemberInviteTestCmd()
+	_ = cmd.Flags().Set("kind", "robot")
+	if err := runWorkspaceMemberInvite(cmd, []string{"alice@example.com"}); err == nil {
+		t.Fatal("expected error for unknown --kind, got nil")
+	}
+	if called {
+		t.Fatal("unknown kind should be rejected client-side without an HTTP call")
+	}
+}
+
+func TestRunWorkspaceMembersTableShowsKind(t *testing.T) {
+	redirectTestHome(t, t.TempDir())
+	t.Setenv("MULTICA_TOKEN", "test-token")
+	t.Setenv("MULTICA_WORKSPACE_ID", "workspace-123")
+
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		_ = json.NewEncoder(w).Encode([]map[string]any{
+			{"user_id": "u1", "name": "Alice", "email": "alice@example.com", "role": "owner", "kind": "human"},
+			{"user_id": "u2", "name": "Dot-0", "email": "dot@example.com", "role": "member", "kind": "associate"},
+			// A server that predates member kinds sends none.
+			{"user_id": "u3", "name": "Bob", "email": "bob@example.com", "role": "member"},
+		})
+	}))
+	defer srv.Close()
+	t.Setenv("MULTICA_SERVER_URL", srv.URL)
+
+	cmd := &cobra.Command{Use: "list"}
+	cmd.Flags().String("server-url", "", "")
+	cmd.Flags().String("workspace-id", "", "")
+	cmd.Flags().String("profile", "", "")
+	cmd.Flags().String("output", "table", "")
+	out, err := captureStdout(t, func() error { return runWorkspaceMembers(cmd, nil) })
+	if err != nil {
+		t.Fatalf("runWorkspaceMembers: %v", err)
+	}
+	if !strings.Contains(out, "KIND") {
+		t.Fatalf("table has no KIND column:\n%s", out)
+	}
+	lines := strings.Split(strings.TrimSpace(out), "\n")
+	want := map[string]string{"Alice": "human", "Dot-0": "associate", "Bob": "human"}
+	for name, kind := range want {
+		found := false
+		for _, line := range lines {
+			if strings.Contains(line, name) {
+				found = true
+				if !strings.HasSuffix(strings.TrimSpace(line), kind) {
+					t.Fatalf("row for %s = %q, want kind %s", name, line, kind)
+				}
+			}
+		}
+		if !found {
+			t.Fatalf("no row for %s:\n%s", name, out)
+		}
 	}
 }

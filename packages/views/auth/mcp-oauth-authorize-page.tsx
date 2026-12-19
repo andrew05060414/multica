@@ -2,6 +2,7 @@
 
 import { useEffect, useMemo, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
+import { isManagedAssociate } from "../members/associate-badge";
 import {
   ArrowLeftRight,
   Check,
@@ -28,7 +29,7 @@ import {
 import { cn } from "@multica/ui/lib/utils";
 import { api } from "@multica/core/api";
 import type { McpOAuthClientInfo, Workspace } from "@multica/core/types";
-import { workspaceListOptions } from "@multica/core/workspace/queries";
+import { memberListOptions, workspaceListOptions } from "@multica/core/workspace/queries";
 import { useT } from "../i18n";
 
 export interface McpOAuthAuthorizeParams {
@@ -84,6 +85,8 @@ export function McpOAuthAuthorizePage({
   const [loadError, setLoadError] = useState<string | null>(null);
   const [selectedWorkspaceId, setSelectedWorkspaceId] = useState<string>("");
   const [access, setAccess] = useState<"rw" | "ro">("rw");
+  // "" connects as the signed-in user; otherwise an associate's user id.
+  const [actAsUserId, setActAsUserId] = useState<string>("");
   const [submitting, setSubmitting] = useState(false);
   const [submitError, setSubmitError] = useState<string | null>(null);
 
@@ -182,6 +185,24 @@ export function McpOAuthAuthorizePage({
     [workspaces],
   );
 
+  const identityWorkspaceId = lockedWorkspace?.id ?? selectedWorkspaceId;
+  const { data: workspaceMembers = [] } = useQuery({
+    ...memberListOptions(identityWorkspaceId),
+    enabled: Boolean(identityWorkspaceId),
+  });
+  // Only an owner or admin may approve a connection on an associate's behalf;
+  // the server enforces the same rule.
+  const associates = useMemo(() => {
+    const self = workspaceMembers.find(
+      (m) => m.email.toLowerCase() === email.toLowerCase(),
+    );
+    if (self?.role !== "owner" && self?.role !== "admin") return [];
+    return workspaceMembers.filter(isManagedAssociate);
+  }, [workspaceMembers, email]);
+  useEffect(() => {
+    setActAsUserId("");
+  }, [identityWorkspaceId]);
+
   const lockedMissing =
     Boolean(clientInfo?.locked_workspace_slug) &&
     !workspacesLoading &&
@@ -201,6 +222,7 @@ export function McpOAuthAuthorizePage({
         workspace_id: selectedWorkspaceId,
         access,
         resource: params.resource || undefined,
+        act_as_user_id: actAsUserId || undefined,
       });
       onRedirect(res.redirect_to);
     } catch (err: unknown) {
@@ -341,6 +363,41 @@ export function McpOAuthAuthorizePage({
               </Select>
             )}
           </div>
+
+          {associates.length > 0 ? (
+            <div className="flex flex-col gap-1.5">
+              <span className="text-caption font-medium text-muted-foreground">
+                {t(($) => $.mcp_oauth.act_as.label)}
+              </span>
+              <Select
+                value={actAsUserId || "self"}
+                onValueChange={(value) => setActAsUserId(!value || value === "self" ? "" : value)}
+                items={[
+                  { value: "self", label: t(($) => $.mcp_oauth.act_as.self) },
+                  ...associates.map((m) => ({ value: m.user_id, label: m.name })),
+                ]}
+              >
+                <SelectTrigger
+                  className="h-9 w-full"
+                  aria-label={t(($) => $.mcp_oauth.act_as.label)}
+                  data-testid="oauth-act-as"
+                >
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="self">{t(($) => $.mcp_oauth.act_as.self)}</SelectItem>
+                  {associates.map((m) => (
+                    <SelectItem key={m.user_id} value={m.user_id}>
+                      {m.name}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+              <span className="text-caption text-muted-foreground">
+                {t(($) => $.mcp_oauth.act_as.hint)}
+              </span>
+            </div>
+          ) : null}
 
           <div className="flex flex-col gap-1.5">
             <span className="text-caption font-medium text-muted-foreground">

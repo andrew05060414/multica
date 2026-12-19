@@ -30,9 +30,10 @@ INSERT INTO mcp_oauth_auth_code (
     redirect_uri,
     code_challenge,
     resource,
-    expires_at
+    expires_at,
+    approved_by
 )
-VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)
+VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)
 RETURNING *;
 
 -- name: ConsumeMCPOAuthAuthCode :one
@@ -54,9 +55,10 @@ INSERT INTO mcp_oauth_grant (
     client_id,
     client_name,
     scopes,
-    resource
+    resource,
+    approved_by
 )
-VALUES ($1, $2, $3, $4, $5, $6)
+VALUES ($1, $2, $3, $4, $5, $6, $7)
 RETURNING *;
 
 -- name: GetMCPOAuthGrantByID :one
@@ -87,6 +89,27 @@ UPDATE mcp_oauth_grant
 SET revoked_at = now()
 WHERE id = $1
   AND revoked_at IS NULL;
+
+-- name: ListActiveMCPOAuthGrantsByUserInWorkspace :many
+-- An associate's connections in one workspace, for its admins.
+SELECT
+    g.*,
+    COALESCE(u.name, '') AS approved_by_name
+FROM mcp_oauth_grant g
+LEFT JOIN "user" u ON u.id = g.approved_by
+WHERE g.user_id = $1
+  AND g.workspace_id = $2
+  AND g.revoked_at IS NULL
+ORDER BY g.created_at DESC;
+
+-- name: RevokeMCPOAuthGrantInWorkspace :one
+UPDATE mcp_oauth_grant
+SET revoked_at = now()
+WHERE id = $1
+  AND user_id = $2
+  AND workspace_id = $3
+  AND revoked_at IS NULL
+RETURNING id;
 
 -- name: TouchMCPOAuthGrantLastUsed :exec
 UPDATE mcp_oauth_grant
@@ -161,3 +184,12 @@ SET revoked_at = now()
 WHERE token_hash = $1
   AND revoked_at IS NULL
 RETURNING grant_id, token_type;
+
+-- name: RevokeMCPOAuthGrantsForMemberInWorkspace :many
+-- Run when an associate leaves a workspace.
+UPDATE mcp_oauth_grant
+SET revoked_at = now()
+WHERE user_id = $1
+  AND workspace_id = $2
+  AND revoked_at IS NULL
+RETURNING id;

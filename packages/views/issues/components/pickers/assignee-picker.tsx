@@ -23,6 +23,7 @@ import {
 } from "./property-picker";
 import { useT } from "../../../i18n";
 import { matchesPinyin } from "../../../editor/extensions/pinyin-match";
+import { AssociateBadge, isAssociateMember } from "../../../members/associate-badge";
 
 /**
  * Legacy boolean shape kept around for callers (e.g. `use-issue-actions.ts`)
@@ -130,6 +131,9 @@ function AssigneePickerImpl({
     assigneeType && assigneeId
       ? getActorName(assigneeType, assigneeId)
       : t(($) => $.pickers.assignee.trigger_unassigned);
+  const assigneeIsAssociate =
+    assigneeType === "member" &&
+    isAssociateMember(choices.members.find((m) => m.user_id === assigneeId));
 
   return (
     <PropertyPicker
@@ -151,6 +155,7 @@ function AssigneePickerImpl({
           <>
             <ActorAvatar actorType={assigneeType} actorId={assigneeId} size="sm" enableHoverCard showStatusDot />
             <span className="truncate">{triggerLabel}</span>
+            {assigneeIsAssociate ? <AssociateBadge /> : null}
           </>
         ) : (
           <span className="text-muted-foreground">{t(($) => $.pickers.assignee.trigger_unassigned)}</span>
@@ -265,9 +270,13 @@ function useAssigneeChoices(filter: string) {
   );
 
   const query = filter.trim().toLowerCase();
-  const filteredMembers = members
+  const matchingMembers = members
     .filter((m) => m.name.toLowerCase().includes(query) || matchesPinyin(m.name, query))
     .sort((a, b) => getFreq("member", b.user_id) - getFreq("member", a.user_id));
+  // Associates: AI assistants outside Multica with their own member account
+  // are assigned exactly like members, but listed in their own group.
+  const filteredMembers = matchingMembers.filter((m) => !isAssociateMember(m));
+  const filteredAssociates = matchingMembers.filter(isAssociateMember);
   const filteredAgents = assignableAgents
     .filter((a) => a.name.toLowerCase().includes(query) || matchesPinyin(a.name, query))
     .sort((a, b) => getFreq("agent", b.id) - getFreq("agent", a.id));
@@ -297,8 +306,10 @@ function useAssigneeChoices(filter: string) {
   }
 
   return {
+    members,
     recent,
     filteredMembers,
+    filteredAssociates,
     filteredAgents,
     filteredSquads,
   };
@@ -327,7 +338,7 @@ function AssigneeOptions({
   onPick: (updates: Partial<UpdateIssueRequest>) => void;
 }) {
   const { t } = useT("issues");
-  const { recent, filteredMembers, filteredAgents, filteredSquads } = choices;
+  const { recent, filteredMembers, filteredAssociates, filteredAgents, filteredSquads } = choices;
   const recordPick = useRecordAssigneePick();
 
   const isSelected = (type: string, id: string) =>
@@ -342,7 +353,8 @@ function AssigneeOptions({
 
   // Shared by Recent and the per-type groups so selection and the private
   // lock render identically wherever an actor shows up.
-  const renderMember = (m: MemberWithUser) => (
+  // An associate is labelled where it shows outside its own group (Recent).
+  const renderMember = (m: MemberWithUser, labelKind = false) => (
     <PickerItem
       key={m.user_id}
       selected={isSelected("member", m.user_id)}
@@ -350,6 +362,7 @@ function AssigneeOptions({
     >
       <ActorAvatar actorType="member" actorId={m.user_id} size="sm" />
       <span className="truncate">{m.name}</span>
+      {labelKind && isAssociateMember(m) ? <AssociateBadge className="ml-auto" /> : null}
     </PickerItem>
   );
 
@@ -398,7 +411,7 @@ function AssigneeOptions({
         <PickerSection label={t(($) => $.pickers.assignee.recent_group)}>
           {recent.map((r) =>
             r.type === "member"
-              ? renderMember(r.member)
+              ? renderMember(r.member, true)
               : r.type === "agent"
                 ? renderAgent(r.agent)
                 : renderSquad(r.squad),
@@ -408,7 +421,13 @@ function AssigneeOptions({
 
       {filteredMembers.length > 0 && (
         <PickerSection label={t(($) => $.pickers.assignee.members_group)}>
-          {filteredMembers.map(renderMember)}
+          {filteredMembers.map((m) => renderMember(m))}
+        </PickerSection>
+      )}
+
+      {filteredAssociates.length > 0 && (
+        <PickerSection label={t(($) => $.pickers.assignee.associates_group)}>
+          {filteredAssociates.map((m) => renderMember(m))}
         </PickerSection>
       )}
 
@@ -427,6 +446,7 @@ function AssigneeOptions({
       )}
 
       {filteredMembers.length === 0 &&
+        filteredAssociates.length === 0 &&
         filteredAgents.length === 0 &&
         filteredSquads.length === 0 &&
         filter && <PickerEmpty />}

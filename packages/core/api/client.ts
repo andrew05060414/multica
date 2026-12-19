@@ -117,6 +117,8 @@ import type {
   CreatePersonalAccessTokenResponse,
   McpOAuthClientInfo,
   AuthorizeMcpOAuthRequest,
+  AssociateAccess,
+  CreatedAssociateAccessKey,
   AuthorizeMcpOAuthResponse,
   ListMcpCallLogsParams,
   ListMcpCallLogsResponse,
@@ -4824,6 +4826,40 @@ export class ApiClient {
     return this.fetch("/api/oauth/mcp/authorize", {
       method: "POST",
       body: JSON.stringify(data),
+    });
+  }
+
+  async createAssociate(workspaceId: string, data: { name: string }): Promise<MemberWithUser> {
+    return this.fetch(`/api/workspaces/${workspaceId}/associates`, {
+      method: "POST",
+      body: JSON.stringify(data),
+    });
+  }
+
+  async getAssociateAccess(workspaceId: string, memberId: string): Promise<AssociateAccess> {
+    return this.fetch(`/api/workspaces/${workspaceId}/members/${memberId}/access`);
+  }
+
+  async createAssociateAccessKey(
+    workspaceId: string,
+    memberId: string,
+    data: { name: string; access: "rw" | "ro" },
+  ): Promise<CreatedAssociateAccessKey> {
+    return this.fetch(`/api/workspaces/${workspaceId}/members/${memberId}/access/keys`, {
+      method: "POST",
+      body: JSON.stringify(data),
+    });
+  }
+
+  async revokeAssociateAccessKey(workspaceId: string, memberId: string, keyId: string): Promise<void> {
+    await this.fetch(`/api/workspaces/${workspaceId}/members/${memberId}/access/keys/${keyId}`, {
+      method: "DELETE",
+    });
+  }
+
+  async revokeAssociateConnection(workspaceId: string, memberId: string, connectionId: string): Promise<void> {
+    await this.fetch(`/api/workspaces/${workspaceId}/members/${memberId}/access/connections/${connectionId}`, {
+      method: "DELETE",
     });
   }
 

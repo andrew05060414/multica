@@ -19,5 +19,8 @@
     "breadcrumb_fallback": "メンバー",
     "not_found_title": "メンバーが見つかりません",
     "not_found_description": "このメンバーはワークスペースから退出した可能性があります。"
+  },
+  "kind": {
+    "associate": "アソシエイト"
   }
 }

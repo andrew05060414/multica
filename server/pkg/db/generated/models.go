@@ -1761,6 +1761,7 @@ type McpOauthAuthCode struct {
 	ExpiresAt     pgtype.Timestamptz `json:"expires_at"`
 	ConsumedAt    pgtype.Timestamptz `json:"consumed_at"`
 	CreatedAt     pgtype.Timestamptz `json:"created_at"`
+	ApprovedBy    pgtype.UUID        `json:"approved_by"`
 }
 
 type McpOauthClient struct {
@@ -1785,6 +1786,7 @@ type McpOauthGrant struct {
 	LastUsedAt  pgtype.Timestamptz `json:"last_used_at"`
 	CreatedAt   pgtype.Timestamptz `json:"created_at"`
 	RevokedAt   pgtype.Timestamptz `json:"revoked_at"`
+	ApprovedBy  pgtype.UUID        `json:"approved_by"`
 }
 
 type McpOauthToken struct {
@@ -1808,6 +1810,7 @@ type Member struct {
 	Role        string             `json:"role"`
 	CreatedAt   pgtype.Timestamptz `json:"created_at"`
 	PinnedAt    pgtype.Timestamptz `json:"pinned_at"`
+	Kind        string             `json:"kind"`
 }
 
 type MemberDelegationDay struct {
@@ -1842,6 +1845,7 @@ type PersonalAccessToken struct {
 	CreatedAt   pgtype.Timestamptz `json:"created_at"`
 	Scopes      []string           `json:"scopes"`
 	WorkspaceID pgtype.UUID        `json:"workspace_id"`
+	IssuedBy    pgtype.UUID        `json:"issued_by"`
 }
 
 type PinnedItem struct {
@@ -2593,6 +2597,7 @@ type WorkspaceInvitation struct {
 	UpdatedAt     pgtype.Timestamptz `json:"updated_at"`
 	ExpiresAt     pgtype.Timestamptz `json:"expires_at"`
 	ProjectIds    []pgtype.UUID      `json:"project_ids"`
+	MemberKind    string             `json:"member_kind"`
 }
 
 type WorkspaceMcpServer struct {

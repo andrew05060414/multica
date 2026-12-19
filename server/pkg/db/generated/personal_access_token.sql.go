@@ -11,10 +11,56 @@ import (
 	"github.com/jackc/pgx/v5/pgtype"
 )
 
+const createAssociateAccessKey = `-- name: CreateAssociateAccessKey :one
+INSERT INTO personal_access_token (user_id, name, token_hash, token_prefix, scopes, workspace_id, issued_by)
+VALUES ($1, $2, $3, $4, $5, $6, $7)
+RETURNING id, user_id, name, token_hash, token_prefix, expires_at, last_used_at, revoked, created_at, scopes, workspace_id, issued_by
+`
+
+type CreateAssociateAccessKeyParams struct {
+	UserID      pgtype.UUID `json:"user_id"`
+	Name        string      `json:"name"`
+	TokenHash   string      `json:"token_hash"`
+	TokenPrefix string      `json:"token_prefix"`
+	Scopes      []string    `json:"scopes"`
+	WorkspaceID pgtype.UUID `json:"workspace_id"`
+	IssuedBy    pgtype.UUID `json:"issued_by"`
+}
+
+// A key an owner or admin mints for an associate: owned by the associate's
+// user, bound to one workspace, MCP scopes only, and marked with who issued it.
+func (q *Queries) CreateAssociateAccessKey(ctx context.Context, arg CreateAssociateAccessKeyParams) (PersonalAccessToken, error) {
+	row := q.db.QueryRow(ctx, createAssociateAccessKey,
+		arg.UserID,
+		arg.Name,
+		arg.TokenHash,
+		arg.TokenPrefix,
+		arg.Scopes,
+		arg.WorkspaceID,
+		arg.IssuedBy,
+	)
+	var i PersonalAccessToken
+	err := row.Scan(
+		&i.ID,
+		&i.UserID,
+		&i.Name,
+		&i.TokenHash,
+		&i.TokenPrefix,
+		&i.ExpiresAt,
+		&i.LastUsedAt,
+		&i.Revoked,
+		&i.CreatedAt,
+		&i.Scopes,
+		&i.WorkspaceID,
+		&i.IssuedBy,
+	)
+	return i, err
+}
+
 const createPersonalAccessToken = `-- name: CreatePersonalAccessToken :one
 INSERT INTO personal_access_token (user_id, name, token_hash, token_prefix, expires_at, scopes, workspace_id)
 VALUES ($1, $2, $3, $4, $5, $6, $7)
-RETURNING id, user_id, name, token_hash, token_prefix, expires_at, last_used_at, revoked, created_at, scopes, workspace_id
+RETURNING id, user_id, name, token_hash, token_prefix, expires_at, last_used_at, revoked, created_at, scopes, workspace_id, issued_by
 `
 
 type CreatePersonalAccessTokenParams struct {
@@ -50,6 +96,7 @@ func (q *Queries) CreatePersonalAccessToken(ctx context.Context, arg CreatePerso
 		&i.CreatedAt,
 		&i.Scopes,
 		&i.WorkspaceID,
+		&i.IssuedBy,
 	)
 	return i, err
 }
@@ -90,7 +137,7 @@ func (q *Queries) ExtendPersonalAccessTokenExpiry(ctx context.Context, arg Exten
 }
 
 const getPersonalAccessTokenByHash = `-- name: GetPersonalAccessTokenByHash :one
-SELECT id, user_id, name, token_hash, token_prefix, expires_at, last_used_at, revoked, created_at, scopes, workspace_id FROM personal_access_token
+SELECT id, user_id, name, token_hash, token_prefix, expires_at, last_used_at, revoked, created_at, scopes, workspace_id, issued_by FROM personal_access_token
 WHERE token_hash = $1
   AND revoked = FALSE
   AND (expires_at IS NULL OR expires_at > now())
@@ -111,12 +158,81 @@ func (q *Queries) GetPersonalAccessTokenByHash(ctx context.Context, tokenHash st
 		&i.CreatedAt,
 		&i.Scopes,
 		&i.WorkspaceID,
+		&i.IssuedBy,
 	)
 	return i, err
 }
 
+const listAssociateAccessKeys = `-- name: ListAssociateAccessKeys :many
+SELECT
+    t.id, t.user_id, t.name, t.token_hash, t.token_prefix, t.expires_at, t.last_used_at, t.revoked, t.created_at, t.scopes, t.workspace_id, t.issued_by,
+    COALESCE(u.name, '') AS issued_by_name
+FROM personal_access_token t
+LEFT JOIN "user" u ON u.id = t.issued_by
+WHERE t.user_id = $1
+  AND t.workspace_id = $2
+  AND t.issued_by IS NOT NULL
+  AND t.revoked = FALSE
+ORDER BY t.created_at DESC
+`
+
+type ListAssociateAccessKeysParams struct {
+	UserID      pgtype.UUID `json:"user_id"`
+	WorkspaceID pgtype.UUID `json:"workspace_id"`
+}
+
+type ListAssociateAccessKeysRow struct {
+	ID           pgtype.UUID        `json:"id"`
+	UserID       pgtype.UUID        `json:"user_id"`
+	Name         string             `json:"name"`
+	TokenHash    string             `json:"token_hash"`
+	TokenPrefix  string             `json:"token_prefix"`
+	ExpiresAt    pgtype.Timestamptz `json:"expires_at"`
+	LastUsedAt   pgtype.Timestamptz `json:"last_used_at"`
+	Revoked      bool               `json:"revoked"`
+	CreatedAt    pgtype.Timestamptz `json:"created_at"`
+	Scopes       []string           `json:"scopes"`
+	WorkspaceID  pgtype.UUID        `json:"workspace_id"`
+	IssuedBy     pgtype.UUID        `json:"issued_by"`
+	IssuedByName string             `json:"issued_by_name"`
+}
+
+func (q *Queries) ListAssociateAccessKeys(ctx context.Context, arg ListAssociateAccessKeysParams) ([]ListAssociateAccessKeysRow, error) {
+	rows, err := q.db.Query(ctx, listAssociateAccessKeys, arg.UserID, arg.WorkspaceID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ListAssociateAccessKeysRow{}
+	for rows.Next() {
+		var i ListAssociateAccessKeysRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.UserID,
+			&i.Name,
+			&i.TokenHash,
+			&i.TokenPrefix,
+			&i.ExpiresAt,
+			&i.LastUsedAt,
+			&i.Revoked,
+			&i.CreatedAt,
+			&i.Scopes,
+			&i.WorkspaceID,
+			&i.IssuedBy,
+			&i.IssuedByName,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const listPersonalAccessTokensByUser = `-- name: ListPersonalAccessTokensByUser :many
-SELECT id, user_id, name, token_hash, token_prefix, expires_at, last_used_at, revoked, created_at, scopes, workspace_id FROM personal_access_token
+SELECT id, user_id, name, token_hash, token_prefix, expires_at, last_used_at, revoked, created_at, scopes, workspace_id, issued_by FROM personal_access_token
 WHERE user_id = $1
   AND revoked = FALSE
 ORDER BY created_at DESC
@@ -143,10 +259,72 @@ func (q *Queries) ListPersonalAccessTokensByUser(ctx context.Context, userID pgt
 			&i.CreatedAt,
 			&i.Scopes,
 			&i.WorkspaceID,
+			&i.IssuedBy,
 		); err != nil {
 			return nil, err
 		}
 		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const revokeAssociateAccessKey = `-- name: RevokeAssociateAccessKey :one
+UPDATE personal_access_token
+SET revoked = TRUE
+WHERE id = $1
+  AND user_id = $2
+  AND workspace_id = $3
+  AND issued_by IS NOT NULL
+  AND revoked = FALSE
+RETURNING token_hash
+`
+
+type RevokeAssociateAccessKeyParams struct {
+	ID          pgtype.UUID `json:"id"`
+	UserID      pgtype.UUID `json:"user_id"`
+	WorkspaceID pgtype.UUID `json:"workspace_id"`
+}
+
+func (q *Queries) RevokeAssociateAccessKey(ctx context.Context, arg RevokeAssociateAccessKeyParams) (string, error) {
+	row := q.db.QueryRow(ctx, revokeAssociateAccessKey, arg.ID, arg.UserID, arg.WorkspaceID)
+	var token_hash string
+	err := row.Scan(&token_hash)
+	return token_hash, err
+}
+
+const revokeAssociateAccessKeysForMember = `-- name: RevokeAssociateAccessKeysForMember :many
+UPDATE personal_access_token
+SET revoked = TRUE
+WHERE user_id = $1
+  AND workspace_id = $2
+  AND issued_by IS NOT NULL
+  AND revoked = FALSE
+RETURNING token_hash
+`
+
+type RevokeAssociateAccessKeysForMemberParams struct {
+	UserID      pgtype.UUID `json:"user_id"`
+	WorkspaceID pgtype.UUID `json:"workspace_id"`
+}
+
+// Run when an associate leaves a workspace, so a later re-add does not
+// bring its old keys back to life.
+func (q *Queries) RevokeAssociateAccessKeysForMember(ctx context.Context, arg RevokeAssociateAccessKeysForMemberParams) ([]string, error) {
+	rows, err := q.db.Query(ctx, revokeAssociateAccessKeysForMember, arg.UserID, arg.WorkspaceID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []string{}
+	for rows.Next() {
+		var token_hash string
+		if err := rows.Scan(&token_hash); err != nil {
+			return nil, err
+		}
+		items = append(items, token_hash)
 	}
 	if err := rows.Err(); err != nil {
 		return nil, err

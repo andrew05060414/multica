@@ -536,8 +536,44 @@ func extractMentionedDocIDs(text string, maxCount int) []string {
 	return out
 }
 
+func (s *Service) issueLabelID(ctx context.Context, cc *callContext, ws workspaceSummary, args map[string]any) (string, error) {
+	if _, supplied := args["label"]; supplied {
+		name := strings.TrimSpace(stringArg(args, "label"))
+		if name == "" {
+			return "", fmt.Errorf("label must be a non-empty issue label name")
+		}
+		var result struct {
+			Labels []struct{ ID, Name string }
+		}
+		if err := s.invokeJSON(ctx, cc, http.MethodGet, "/api/labels?resource_type=issue", ws.ID, nil, nil, &result); err != nil {
+			return "", err
+		}
+		var id string
+		for _, label := range result.Labels {
+			if label.Name == name {
+				if id != "" {
+					return "", fmt.Errorf("ambiguous issue label")
+				}
+				id = label.ID
+			}
+		}
+		if id == "" {
+			return "", fmt.Errorf("issue label not found in this workspace")
+		}
+		return id, nil
+	}
+	return "", nil
+}
+
 func (s *Service) handleListIssues(ctx context.Context, cc *callContext, ws workspaceSummary, args map[string]any) (any, error) {
 	params := url.Values{}
+	labelID, err := s.issueLabelID(ctx, cc, ws, args)
+	if err != nil {
+		return nil, err
+	}
+	if labelID != "" {
+		params.Set("label_ids", labelID)
+	}
 	if v := stringArg(args, "project_id"); v != "" {
 		params.Set("project_id", v)
 	}
@@ -827,7 +863,7 @@ func (s *Service) handleListMembers(ctx context.Context, cc *callContext, ws wor
 				continue
 			}
 		}
-		matched = append(matched, pickFields(m, "user_id", "name", "email", "role"))
+		matched = append(matched, pickFields(m, "user_id", "name", "email", "role", "kind"))
 	}
 	total := len(matched)
 	truncated := total > limit
@@ -837,7 +873,8 @@ func (s *Service) handleListMembers(ctx context.Context, cc *callContext, ws wor
 	}
 
 	// Reserve the worst-case envelope size ("truncated": false is 1 byte longer
-	// than true) and only include complete member objects that fit.
+	// than true) and only include complete member objects that fit inside
+	// maxToolResultBytes so toolJSONResult never cuts JSON mid-payload.
 	out := map[string]any{
 		"workspace": ws.Slug,
 		"total":     total,
@@ -880,6 +917,13 @@ func (s *Service) handleCreateIssue(ctx context.Context, cc *callContext, ws wor
 		return nil, fmt.Errorf("title is required")
 	}
 	payload := map[string]any{"title": title}
+	labelID, err := s.issueLabelID(ctx, cc, ws, args)
+	if err != nil {
+		return nil, err
+	}
+	if labelID != "" {
+		payload["label_ids"] = []string{labelID}
+	}
 	copyStringArg(args, payload, "description")
 	copyStringArg(args, payload, "status")
 	copyStringArg(args, payload, "priority")

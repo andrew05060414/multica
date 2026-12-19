@@ -64,8 +64,8 @@ func TestPublicMCPListMembersAssignmentAndVisibility(t *testing.T) {
 	bus := events.New()
 	registerActivityListeners(bus, db.New(testPool))
 	var (
-		eventsMu     sync.Mutex
-		updatedEvts  []map[string]any
+		eventsMu    sync.Mutex
+		updatedEvts []map[string]any
 	)
 	bus.Subscribe(protocol.EventIssueUpdated, func(e events.Event) {
 		if payload, ok := e.Payload.(map[string]any); ok {
@@ -134,7 +134,7 @@ func TestPublicMCPListMembersAssignmentAndVisibility(t *testing.T) {
 		t.Fatalf("filtered members = %v", members)
 	}
 	alice := members[0].(map[string]any)
-	if alice["user_id"] != targetUser || alice["user_id"] == targetMemberRow || len(alice) != 4 {
+	if alice["user_id"] != targetUser || alice["user_id"] == targetMemberRow || len(alice) != 5 || alice["kind"] != "human" {
 		t.Fatalf("unexpected member projection: %v", alice)
 	}
 
@@ -185,7 +185,7 @@ func TestPublicMCPListMembersAssignmentAndVisibility(t *testing.T) {
 	seen := map[string]bool{}
 	for _, raw := range guestPayload["members"].([]any) {
 		row := raw.(map[string]any)
-		if len(row) != 4 {
+		if len(row) != 5 {
 			t.Fatalf("unexpected guest-visible member fields: %v", row)
 		}
 		seen[row["user_id"].(string)] = true

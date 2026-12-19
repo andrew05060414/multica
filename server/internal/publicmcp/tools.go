@@ -146,6 +146,7 @@ func init() {
 						"project_id":  strProp("Filter by project UUID."),
 						"status":      strProp("Comma-separated status keys (e.g. todo,in_progress,in_review)."),
 						"priority":    strProp("Comma-separated priorities (urgent,high,medium,low,none)."),
+						"label":       strProp("Exact issue label name, e.g. to:dot-2. Filters before pagination. A routing label does not confer permission or claim a task."),
 						"assignee_id": strProp("Filter by assignee UUID. For members, use user_id from list_members; for agents or squads, use id from list_agents_and_squads."),
 						"open_only":   boolProp("Only return non-closed issues (default false)."),
 						"limit":       intProp("Page size (default 25, max 50)."),
@@ -233,7 +234,7 @@ func init() {
 			write: false,
 			definition: map[string]any{
 				"name":        toolListMembers,
-				"description": "List visible workspace members and identify the current user. Use a member's user_id to assign issues (assignee_type: member with assignee_id), filter list_issues (assignee_id), or mention people in comments ([@Name](mention://member/<user_id>)).",
+				"description": "List visible workspace members and identify the current user. Use a member's user_id to assign issues (assignee_type: member with assignee_id), filter list_issues (assignee_id), or mention people in comments ([@Name](mention://member/<user_id>)). current_user_id is you; kind=associate marks AI assistants from outside Multica that joined as members (associates).",
 				"annotations": readAnnotations,
 				"inputSchema": map[string]any{
 					"type": "object",
@@ -257,6 +258,7 @@ func init() {
 					"properties": map[string]any{
 						"workspace":       wsProp,
 						"title":           strProp("Issue title."),
+						"label":           strProp("Exact existing issue label, e.g. to:dot-2. Attach it at creation for a polled inbox. Labels alone do not wake an agent."),
 						"description":     strProp("Markdown issue description."),
 						"status":          strProp("Status key (e.g. backlog, todo, in_progress). Defaults to workspace default."),
 						"priority":        strProp("Priority: urgent, high, medium, low, or none."),

@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import {
+  Bot,
   Check,
   Copy,
   Crown,
@@ -11,6 +12,7 @@ import {
   Loader2,
   Mail,
   MoreHorizontal,
+  Plug,
   Plus,
   Search,
   Shield,
@@ -24,6 +26,7 @@ import { ActorAvatar } from "../../common/actor-avatar";
 import { AppLink, useOptionalNavigation } from "../../navigation";
 import type {
   Invitation,
+  MemberKind,
   MemberRole,
   MemberWithUser,
   PurchaseWorkspaceSeatsRequest,
@@ -121,6 +124,8 @@ import { resolveSettingsLocation, settingsHref } from "./settings-navigation";
 import { formatStripeMinorAmount } from "./billing-format";
 import { PaidFeatureNotice, usePaidFeatureErrorMessage } from "../../billing";
 import { GuestProjectsDialog, GuestProjectsField, useShareableProjects } from "./guest-projects";
+import { AssociateBadge, isAssociateMember, isManagedAssociate } from "../../members/associate-badge";
+import { AddAssociateDialog, AssociateAccessDialog } from "../../members/associate-access-dialog";
 import {
   isSingleSeatInvitePreview,
   purchasedSeatIsReadyForInvitation,
@@ -142,7 +147,7 @@ const HELD_INVITE_RETRY_MS = 6_000;
 const INVITE_EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
 // "members" lists everyone; with guests on, "seated" and "guests" split it.
-type MembersView = "members" | "seated" | "guests" | "invitations" | "links";
+type MembersView = "members" | "seated" | "guests" | "associates" | "invitations" | "links";
 
 // A seat bought to invite someone, or to turn a guest into a member.
 type InviteSeatPurchase = {
@@ -213,6 +218,24 @@ function useRoleLabels() {
   } as const;
 }
 
+const MEMBER_KINDS: MemberKind[] = ["human", "associate"];
+
+function useKindLabels(): Record<MemberKind, { label: string; description: string; icon: typeof User }> {
+  const { t } = useT("settings");
+  return {
+    human: {
+      label: t(($) => $.members.kinds.human.label),
+      description: t(($) => $.members.kinds.human.description),
+      icon: User,
+    },
+    associate: {
+      label: t(($) => $.members.kinds.associate.label),
+      description: t(($) => $.members.kinds.associate.description),
+      icon: Bot,
+    },
+  };
+}
+
 function MemberRow({
   member,
   canManage,
@@ -223,7 +246,9 @@ function MemberRow({
   isSelf,
   busy,
   onRoleChange,
+  onKindChange,
   onManageProjects,
+  onManageAccess,
   onRemove,
 }: {
   member: MemberWithUser;
@@ -239,12 +264,19 @@ function MemberRow({
   isSelf: boolean;
   busy: boolean;
   onRoleChange: (role: MemberRole) => void;
+  /** Changes the identity type; gated like a role change. */
+  onKindChange: (kind: MemberKind) => void;
   onManageProjects: () => void;
+  /** Opens an associate's access keys and approved connections. */
+  onManageAccess: () => void;
   onRemove: () => void;
 }) {
   const { t } = useT("settings");
   const locale = useLocale();
   const roleConfig = useRoleLabels();
+  const kindConfig = useKindLabels();
+  const memberKind: MemberKind = isAssociateMember(member) ? "associate" : "human";
+  const managedAssociate = isManagedAssociate(member);
   const rc = roleConfig[member.role];
   const RoleIcon = rc.icon;
   const canEditRole = canManage && !isSelf && (member.role !== "owner" || canManageOwners);
@@ -271,13 +303,17 @@ function MemberRow({
               {t(($) => $.members.you)}
             </Badge>
           ) : null}
+          {memberKind === "associate" ? <AssociateBadge /> : null}
           {isGuest && projectNames.length > 0 ? (
             <span className="truncate text-caption text-muted-foreground">
               {projectNames.join(t(($) => $.members.list_separator))}
             </span>
           ) : null}
         </div>
-        <div className="truncate text-caption text-muted-foreground">{member.email}</div>
+        <div className="truncate text-caption text-muted-foreground">
+          {/* An associate's address is a placeholder no one reads. */}
+          {managedAssociate ? t(($) => $.members.associate.no_sign_in) : member.email}
+        </div>
       </div>
       <span className="hidden w-32 shrink-0 text-caption tabular-nums text-muted-foreground @lg/members:block">
         {t(($) => $.members.joined, {
@@ -345,6 +381,39 @@ function MemberRow({
                 })}
               </DropdownMenuGroup>
             )}
+            {canEditRole && !managedAssociate && (
+              <>
+                <DropdownMenuSeparator />
+                <DropdownMenuGroup>
+                  <DropdownMenuLabel>{t(($) => $.members.change_kind)}</DropdownMenuLabel>
+                  {MEMBER_KINDS.map((kind) => {
+                    const Icon = kindConfig[kind].icon;
+                    const current = memberKind === kind;
+                    return (
+                      <DropdownMenuItem
+                        key={kind}
+                        onClick={() => {
+                          if (!current) onKindChange(kind);
+                        }}
+                        title={kindConfig[kind].description}
+                      >
+                        {current ? <Check className="h-3.5 w-3.5" /> : <Icon className="h-3.5 w-3.5" />}
+                        <span>{kindConfig[kind].label}</span>
+                      </DropdownMenuItem>
+                    );
+                  })}
+                </DropdownMenuGroup>
+              </>
+            )}
+            {canManage && managedAssociate && (
+              <>
+                <DropdownMenuSeparator />
+                <DropdownMenuItem onClick={onManageAccess}>
+                  <Plug className="h-3.5 w-3.5" />
+                  {t(($) => $.members.associate.access_action)}
+                </DropdownMenuItem>
+              </>
+            )}
             {canEditRole && isGuest && (
               <>
                 <DropdownMenuSeparator />
@@ -391,7 +460,10 @@ function InvitationRow({
         <Mail className="size-4 text-muted-foreground" aria-hidden="true" />
       </div>
       <div className="min-w-0 flex-1">
-        <div className="truncate text-body font-medium">{invitation.invitee_email}</div>
+        <div className="flex min-w-0 items-center gap-2">
+          <span className="truncate text-body font-medium">{invitation.invitee_email}</span>
+          {isAssociateMember(invitation) ? <AssociateBadge /> : null}
+        </div>
         <div className="truncate text-caption text-muted-foreground">
           {t(($) => $.members.invitation_meta, {
             sent: new Date(invitation.created_at).toLocaleDateString(locale),
@@ -482,6 +554,7 @@ export function MembersTab() {
   const { t: billingT } = useT("billing");
   const locale = useLocale();
   const roleConfig = useRoleLabels();
+  const kindConfig = useKindLabels();
   const user = useAuthStore((s) => s.user);
   const workspace = useCurrentWorkspace();
   const qc = useQueryClient();
@@ -496,6 +569,8 @@ export function MembersTab() {
   const inviteChecksReady = memberListQuery.isSuccess && invitationListQuery.isSuccess;
 
   const [inviteOpen, setInviteOpen] = useState(false);
+  const [addAssociateOpen, setAddAssociateOpen] = useState(false);
+  const [accessMember, setAccessMember] = useState<MemberWithUser | null>(null);
   const [shareLinkOpen, setShareLinkOpen] = useState(false);
   const requestedView = resolveSettingsLocation(
     navigation?.searchParams ?? new URLSearchParams(),
@@ -504,6 +579,7 @@ export function MembersTab() {
     requestedView === "invitations" ||
     requestedView === "links" ||
     requestedView === "seated" ||
+    requestedView === "associates" ||
     requestedView === "guests"
       ? requestedView
       : "members";
@@ -525,6 +601,7 @@ export function MembersTab() {
   const [memberQuery, setMemberQuery] = useState("");
   const [inviteEmail, setInviteEmail] = useState("");
   const [inviteRole, setInviteRole] = useState<MemberRole>("member");
+  const [inviteKind, setInviteKind] = useState<MemberKind>("human");
   const [inviteProjects, setInviteProjects] = useState<string[]>([]);
   // Turning a member into a guest, or changing a guest's projects.
   const [projectsDialog, setProjectsDialog] = useState<{
@@ -635,6 +712,7 @@ export function MembersTab() {
   const shareableProjects = useShareableProjects(wsId);
   const projectTitles = new Map(shareableProjects.map((project) => [project.id, project.title]));
   const guestCount = members.filter((m) => m.role === "guest").length;
+  const associateCount = members.filter(isAssociateMember).length;
   // Business allows a flat number of guests, whatever its seat count
   // (MUL-10513). Like the member limit, only an enforced limit is shown.
   const guestLimit = useQuery({
@@ -716,28 +794,39 @@ export function MembersTab() {
         : null;
   const guestInviteMissingProjects = inviteRole === "guest" && inviteProjects.length === 0;
   const needle = memberQuery.trim().toLocaleLowerCase();
-  const peopleView = showGuestViews && (view === "seated" || view === "guests") ? view : "members";
+  const peopleView =
+    view === "associates" && associateCount > 0
+      ? view
+      : showGuestViews && (view === "seated" || view === "guests")
+        ? view
+        : "members";
   const visibleMembers = members.filter(
     (m) =>
       (peopleView !== "seated" || m.role !== "guest") &&
       (peopleView !== "guests" || m.role === "guest") &&
+      (peopleView !== "associates" || isAssociateMember(m)) &&
       (!needle ||
         m.name.toLocaleLowerCase().includes(needle) ||
         m.email.toLocaleLowerCase().includes(needle)),
   );
 
   const sendInvitation = useCallback(
-    async (email: string, role: MemberRole, projectIds?: string[]) => {
+    async (email: string, role: MemberRole, projectIds?: string[], kind: MemberKind = "human") => {
       if (!workspace) return;
+      // An older server ignores kind; human is its only kind anyway.
+      const kindField = kind === "associate" ? { kind } : {};
       await api.createMember(
         workspace.id,
-        role === "guest" ? { email, role, project_ids: projectIds } : { email, role },
+        role === "guest"
+          ? { email, role, project_ids: projectIds, ...kindField }
+          : { email, role, ...kindField },
       );
       // The invitation is out, however it was sent (directly, after an
       // upgrade, or after buying a seat): nothing held for it still waits.
       clearUpgradeInvitesFor(workspace.slug, email);
       setInviteEmail("");
       setInviteRole("member");
+      setInviteKind("human");
       setInviteProjects([]);
       await qc.invalidateQueries({
         queryKey: workspaceKeys.invitations(wsId),
@@ -759,6 +848,16 @@ export function MembersTab() {
       // Crossing the guest line takes or frees a member slot.
       void qc.invalidateQueries({ queryKey: memberLimitKeys.all(wsId) });
       toast.success(t(($) => $.members.toast_role_updated));
+    },
+    [qc, t, workspace, wsId],
+  );
+
+  const changeKind = useCallback(
+    async (memberId: string, kind: MemberKind) => {
+      if (!workspace) return;
+      await api.updateMember(workspace.id, memberId, { kind });
+      await qc.invalidateQueries({ queryKey: workspaceKeys.members(wsId) });
+      toast.success(t(($) => $.members.toast_kind_updated));
     },
     [qc, t, workspace, wsId],
   );
@@ -859,15 +958,16 @@ export function MembersTab() {
     role: MemberRole,
     {
       projectIds,
+      kind = "human",
       retryLimitRefusals = 0,
-    }: { projectIds?: string[]; retryLimitRefusals?: number } = {},
+    }: { projectIds?: string[]; kind?: MemberKind; retryLimitRefusals?: number } = {},
   ): Promise<boolean> => {
     if (!workspace) return false;
     setInviteLoading(true);
     try {
       for (let attempt = 0; ; attempt++) {
         try {
-          await sendInvitation(email, role, projectIds);
+          await sendInvitation(email, role, projectIds, kind);
           break;
         } catch (retryable) {
           if (!isMemberLimitReachedError(retryable) || attempt >= retryLimitRefusals) throw retryable;
@@ -906,6 +1006,7 @@ export function MembersTab() {
   const handleInviteMember = () =>
     inviteMember(inviteEmail.trim(), inviteRole, {
       projectIds: inviteRole === "guest" ? inviteProjects : undefined,
+      kind: inviteKind,
     });
 
   // Why an invitation could not be sent even after paying, checked before
@@ -1159,6 +1260,17 @@ export function MembersTab() {
     }
   };
 
+  const handleKindChange = async (member: MemberWithUser, kind: MemberKind) => {
+    setMemberActionId(member.id);
+    try {
+      await changeKind(member.id, kind);
+    } catch (e) {
+      toast.error(e instanceof Error ? e.message : t(($) => $.members.toast_kind_failed));
+    } finally {
+      setMemberActionId(null);
+    }
+  };
+
   const handleRoleChange = (member: MemberWithUser, role: MemberRole) => {
     if (!workspace) return;
     if (role === "guest") {
@@ -1303,7 +1415,7 @@ export function MembersTab() {
   const views: { value: MembersView; label: string; count: number }[] = [
     {
       value: "members",
-      label: showGuestViews ? t(($) => $.members.all_label) : t(($) => $.members.members_label),
+      label: showGuestViews || associateCount > 0 ? t(($) => $.members.all_label) : t(($) => $.members.members_label),
       count: members.length,
     },
     ...(showGuestViews
@@ -1316,13 +1428,16 @@ export function MembersTab() {
           { value: "guests" as const, label: t(($) => $.members.guests_label), count: guestCount },
         ]
       : []),
+    ...(associateCount > 0
+      ? [{ value: "associates" as const, label: t(($) => $.members.associates_label), count: associateCount }]
+      : []),
     { value: "invitations", label: t(($) => $.members.pending_label), count: invitations.length },
     ...(canManageWorkspace
       ? [{ value: "links" as const, label: t(($) => $.members.share_links_label), count: shareLinks.length }]
       : []),
   ];
   const activeView = views.some((item) => item.value === view) ? view : "members";
-  const isPeopleView = activeView === "members" || activeView === "seated" || activeView === "guests";
+  const isPeopleView = activeView !== "invitations" && activeView !== "links";
 
   return (
     <SettingsTab
@@ -1330,10 +1445,16 @@ export function MembersTab() {
       scope="workspace"
       actions={
         canManageWorkspace ? (
-          <Button onClick={() => setInviteOpen(true)}>
-            <Plus />
-            {t(($) => $.members.invite_title)}
-          </Button>
+          <div className="flex items-center gap-2">
+            <Button variant="outline" onClick={() => setAddAssociateOpen(true)}>
+              <Bot />
+              {t(($) => $.members.associate.add_button)}
+            </Button>
+            <Button onClick={() => setInviteOpen(true)}>
+              <Plus />
+              {t(($) => $.members.invite_title)}
+            </Button>
+          </div>
         ) : undefined
       }
     >
@@ -1428,7 +1549,9 @@ export function MembersTab() {
                     isSelf={m.user_id === user?.id}
                     busy={memberActionId === m.id}
                     onRoleChange={(role) => handleRoleChange(m, role)}
+                    onKindChange={(kind) => void handleKindChange(m, kind)}
                     onManageProjects={() => setProjectsDialog({ member: m, mode: "edit" })}
+                    onManageAccess={() => setAccessMember(m)}
                     onRemove={() => handleRemoveMember(m)}
                   />
                 </div>
@@ -1551,6 +1674,44 @@ export function MembersTab() {
                   </label>
                 ))}
               </div>
+            </fieldset>
+            <fieldset className="space-y-1.5">
+              <legend className="mb-1.5 text-body leading-none font-medium">
+                {t(($) => $.members.kind_label)}
+              </legend>
+              <div className="grid grid-cols-2 gap-2">
+                {MEMBER_KINDS.map((kind) => {
+                  const Icon = kindConfig[kind].icon;
+                  return (
+                    <label
+                      key={kind}
+                      title={kindConfig[kind].description}
+                      className={cn(
+                        "flex cursor-pointer items-center gap-2 rounded-lg border px-3 py-2 text-body transition-colors",
+                        inviteKind === kind
+                          ? "border-foreground"
+                          : "border-border hover:bg-surface-hover",
+                      )}
+                    >
+                      <input
+                        type="radio"
+                        name="invite-kind"
+                        value={kind}
+                        checked={inviteKind === kind}
+                        onChange={() => setInviteKind(kind)}
+                        className="size-3.5 shrink-0 accent-foreground"
+                      />
+                      <Icon className="size-3.5 shrink-0 text-muted-foreground" aria-hidden="true" />
+                      <span className="truncate font-medium">{kindConfig[kind].label}</span>
+                    </label>
+                  );
+                })}
+              </div>
+              {inviteKind === "associate" ? (
+                <p className="text-caption text-muted-foreground">
+                  {kindConfig.associate.description}
+                </p>
+              ) : null}
             </fieldset>
             {inviteRole === "guest" && guestAccess.state === "unavailable" ? (
               <PaidFeatureNotice state="unavailable" feature="guests" workspaceId={wsId} />
@@ -1906,6 +2067,21 @@ export function MembersTab() {
           </AlertDialogFooter>
         </AlertDialogContent>
       </AlertDialog>
+
+      <AddAssociateDialog
+        wsId={wsId}
+        open={addAssociateOpen}
+        onOpenChange={setAddAssociateOpen}
+        onAdded={(member) => setAccessMember(member)}
+      />
+      <AssociateAccessDialog
+        wsId={wsId}
+        member={accessMember}
+        open={!!accessMember}
+        onOpenChange={(open) => {
+          if (!open) setAccessMember(null);
+        }}
+      />
     </SettingsTab>
   );
 }

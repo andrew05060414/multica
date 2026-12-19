@@ -60,6 +60,19 @@ func newFakeBackend(t *testing.T, calls *[]recordedCall) http.Handler {
 			{"id": "ws-2", "name": "Beta", "slug": "beta", "issue_prefix": "BET"},
 		})
 	})
+	r.Get("/api/workspaces/{id}/members", func(w http.ResponseWriter, req *http.Request) {
+		record(req)
+		writeJSON(w, http.StatusOK, []map[string]any{
+			{
+				"id":          "member-row-1",
+				"user_id":     "user-1",
+				"name":        "Alice",
+				"email":       "alice@example.test",
+				"role":        "owner",
+				"project_ids": []string{"secret-project"},
+			},
+		})
+	})
 
 	r.Get("/api/issues/search", func(w http.ResponseWriter, req *http.Request) {
 		record(req)
@@ -115,8 +128,15 @@ func newFakeBackend(t *testing.T, calls *[]recordedCall) http.Handler {
 			"total": 1,
 		})
 	})
+	r.Get("/api/labels", func(w http.ResponseWriter, req *http.Request) {
+		writeJSON(w, http.StatusOK, map[string]any{"labels": []map[string]string{{"id": "708f5ae3-b04f-463b-a3e5-9dbaaa3478ee", "name": "to:dot-2"}}})
+	})
 	r.Get("/api/issues", func(w http.ResponseWriter, req *http.Request) {
 		record(req)
+		if req.URL.Query().Get("label_ids") == "708f5ae3-b04f-463b-a3e5-9dbaaa3478ee" {
+			writeJSON(w, http.StatusOK, map[string]any{"issues": []map[string]any{{"identifier": "ACM-99"}}, "total": 1})
+			return
+		}
 		writeJSON(w, http.StatusOK, map[string]any{
 			"issues": []map[string]any{
 				{"id": "iss-1", "identifier": "ACM-42", "title": "MCP support", "status": "in_progress", "project_id": "proj-1"},
@@ -130,6 +150,7 @@ func newFakeBackend(t *testing.T, calls *[]recordedCall) http.Handler {
 			"id":            "iss-99",
 			"identifier":    "ACM-99",
 			"title":         body["title"],
+			"label_ids":     body["label_ids"],
 			"assignee_type": body["assignee_type"],
 			"assignee_id":   body["assignee_id"],
 		})
@@ -370,7 +391,7 @@ func TestReadOnlyScopeHidesAndDeniesWriteTools(t *testing.T) {
 		Scopes: []string{auth.PATScopeMCPRead},
 	}
 
-	// tools/list must expose only the 8 read tools.
+	// tools/list must expose only the 9 read tools.
 	rec := postMCP(t, svc, "/mcp", readOnlyPAT, map[string]any{
 		"jsonrpc": "2.0",
 		"id":      1,
@@ -386,8 +407,8 @@ func TestReadOnlyScopeHidesAndDeniesWriteTools(t *testing.T) {
 	if err := json.Unmarshal(rec.Body.Bytes(), &listResp); err != nil {
 		t.Fatalf("unmarshal tools/list: %v", err)
 	}
-	if len(listResp.Result.Tools) != 8 {
-		t.Fatalf("read-only tools count = %d, want 8", len(listResp.Result.Tools))
+	if len(listResp.Result.Tools) != 9 {
+		t.Fatalf("read-only tools count = %d, want 9", len(listResp.Result.Tools))
 	}
 	for _, tool := range listResp.Result.Tools {
 		if spec, _ := lookupTool(tool.Name); spec.write {
@@ -478,6 +499,46 @@ func TestWorkspaceBindingPreventsCrossWorkspaceAccess(t *testing.T) {
 	}
 }
 
+func TestCreateIssueInbox(t *testing.T) {
+	var calls []recordedCall
+	svc := New(Config{Backend: newFakeBackend(t, &calls)})
+	pat := middleware.PATAuth{UserID: "user-1", Scopes: []string{auth.PATScopeMCPRead, auth.PATScopeMCPWrite}}
+	for _, name := range []string{"to:dot-2", "to:unknown"} {
+		rec := postMCP(t, svc, "/w/acme/mcp", pat, map[string]any{
+			"jsonrpc": "2.0", "id": 1, "method": "tools/call",
+			"params": map[string]any{"name": toolCreateIssue, "arguments": map[string]any{"label": name, "title": "Review import limits"}},
+		})
+		payload, failed := decodeToolPayload(t, rec)
+		if name == "to:unknown" {
+			if !failed {
+				t.Errorf("created a misrouted issue: %v", payload)
+			}
+		} else if failed || !strings.Contains(rec.Body.String(), "708f5ae3-b04f-463b-a3e5-9dbaaa3478ee") {
+			t.Errorf("missing inbox label: %v", payload)
+		}
+	}
+}
+
+func TestListIssuesInbox(t *testing.T) {
+	var calls []recordedCall
+	svc := New(Config{Backend: newFakeBackend(t, &calls)})
+	pat := middleware.PATAuth{UserID: "user-1", Scopes: []string{auth.PATScopeMCPRead}}
+	for _, name := range []string{"to:dot-2", "to:unknown", " "} {
+		rec := postMCP(t, svc, "/w/acme/mcp", pat, map[string]any{
+			"jsonrpc": "2.0", "id": 1, "method": "tools/call",
+			"params": map[string]any{"name": toolListIssues, "arguments": map[string]any{"label": name, "status": "todo"}},
+		})
+		payload, failed := decodeToolPayload(t, rec)
+		if name != "to:dot-2" {
+			if !failed {
+				t.Errorf("unexpected unfiltered inbox: %v", payload)
+			}
+		} else if failed || !strings.Contains(rec.Body.String(), "ACM-99") {
+			t.Errorf("wrong inbox: %v", payload)
+		}
+	}
+}
+
 // `multica mcp --workspace <slug>` connects to /w/{slug}/mcp and locks the
 // connection; `--workspace <uuid>` only sends X-Workspace-ID, which is a
 // default that a tool's workspace argument can override within the token's
@@ -543,7 +604,7 @@ func TestWorkspaceSelectorLockVersusDefault(t *testing.T) {
 	})
 }
 
-func TestAll13ToolsHappyPathAndActorStamp(t *testing.T) {
+func TestAll14ToolsHappyPathAndActorStamp(t *testing.T) {
 	var calls []recordedCall
 	svc := New(Config{Backend: newFakeBackend(t, &calls), AppURL: "https://multica.ai"})
 	rwPAT := middleware.PATAuth{
@@ -552,7 +613,7 @@ func TestAll13ToolsHappyPathAndActorStamp(t *testing.T) {
 		Scopes:      []string{auth.PATScopeMCPRead, auth.PATScopeMCPWrite},
 	}
 
-	// 1. tools/list returns all 13 tools
+	// 1. tools/list returns all 14 tools
 	rec := postMCP(t, svc, "/w/acme/mcp", rwPAT, map[string]any{"jsonrpc": "2.0", "id": 1, "method": "tools/list"})
 	var listResp struct {
 		Result struct {
@@ -560,8 +621,8 @@ func TestAll13ToolsHappyPathAndActorStamp(t *testing.T) {
 		} `json:"result"`
 	}
 	_ = json.Unmarshal(rec.Body.Bytes(), &listResp)
-	if len(listResp.Result.Tools) != 13 {
-		t.Fatalf("tools/list count = %d, want 13", len(listResp.Result.Tools))
+	if len(listResp.Result.Tools) != 14 {
+		t.Fatalf("tools/list count = %d, want 14", len(listResp.Result.Tools))
 	}
 
 	callTool := func(name string, args map[string]any) map[string]any {
@@ -614,6 +675,22 @@ func TestAll13ToolsHappyPathAndActorStamp(t *testing.T) {
 	squad0 := asRes["squads"].([]any)[0].(map[string]any)
 	if squad0["leader_id"] != "ag-0" {
 		t.Fatalf("list_agents_and_squads squad leader_id = %v, want ag-0", squad0["leader_id"])
+	}
+
+	// 8b. list_members (must return current_user_id and compact fields without row id or project_ids)
+	memRes := callTool(toolListMembers, map[string]any{})
+	if memRes["current_user_id"] != "user-1" {
+		t.Fatalf("list_members current_user_id = %v, want user-1", memRes["current_user_id"])
+	}
+	member0 := memRes["members"].([]any)[0].(map[string]any)
+	if member0["user_id"] != "user-1" {
+		t.Fatalf("list_members member0 user_id = %v, want user-1", member0["user_id"])
+	}
+	if _, leaked := member0["id"]; leaked {
+		t.Fatalf("list_members leaked membership row id")
+	}
+	if _, leaked := member0["project_ids"]; leaked {
+		t.Fatalf("list_members leaked project_ids")
 	}
 
 	// 9. create_issue

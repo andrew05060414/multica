@@ -250,6 +250,11 @@ func (h *Handler) findOrCreateUser(ctx context.Context, email string) (user db.U
 	if auth.IsTemporarilyDisabledUserEmail(email) {
 		return db.User{}, false, auth.ErrTemporarilyDisabledUser
 	}
+	// Associates have no inbox behind their placeholder address; they reach
+	// Multica only through access keys or an admin-approved OAuth grant.
+	if IsAssociateEmail(email) {
+		return db.User{}, false, auth.ErrTemporarilyDisabledUser
+	}
 	if !auth.IsEmailAccessAllowed(email) {
 		return db.User{}, false, ErrEmailNotAllowed
 	}
@@ -382,6 +387,10 @@ func (h *Handler) SendCode(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusForbidden, auth.TemporarilyDisabledUserError)
 		return
 	}
+	if IsAssociateEmail(email) {
+		writeError(w, http.StatusForbidden, ErrAssociateSignIn)
+		return
+	}
 	if !auth.IsEmailAccessAllowed(email) {
 		writeError(w, http.StatusForbidden, ErrEmailNotAllowed.Error())
 		return
@@ -492,6 +501,10 @@ func (h *Handler) VerifyCode(w http.ResponseWriter, r *http.Request) {
 	}
 	if auth.IsTemporarilyDisabledUserEmail(email) {
 		writeError(w, http.StatusForbidden, auth.TemporarilyDisabledUserError)
+		return
+	}
+	if IsAssociateEmail(email) {
+		writeError(w, http.StatusForbidden, ErrAssociateSignIn)
 		return
 	}
 	if !auth.IsEmailAccessAllowed(email) {

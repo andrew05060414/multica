@@ -4,6 +4,14 @@
  */
 export type MemberRole = "owner" | "admin" | "member" | "guest";
 
+/**
+ * Identity type of a member, separate from its role (which alone decides
+ * permissions). `associate` marks an AI assistant that runs outside Multica
+ * and signs in with its own member account — not one of the workspace's
+ * agents. Servers that predate member kinds send none: read that as human.
+ */
+export type MemberKind = "human" | "associate";
+
 export interface WorkspaceRepo {
   url: string;
   description?: string;
@@ -56,6 +64,7 @@ export interface Member {
   workspace_id: string;
   user_id: string;
   role: MemberRole;
+  kind?: MemberKind;
   created_at: string;
 }
 
@@ -113,6 +122,8 @@ export interface MemberWithUser {
   workspace_id: string;
   user_id: string;
   role: MemberRole;
+  /** Identity type; absent from servers that predate it (read as human). */
+  kind?: MemberKind;
   created_at: string;
   name: string;
   email: string;
@@ -128,6 +139,8 @@ export interface Invitation {
   invitee_email: string;
   invitee_user_id: string | null;
   role: MemberRole;
+  /** The kind the invitee joins as; absent from older servers (human). */
+  kind?: MemberKind;
   status: "pending" | "accepted" | "declined" | "expired";
   created_at: string;
   updated_at: string;

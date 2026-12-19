@@ -1,6 +1,6 @@
 import type { Issue, IssueMetadata, IssueStatus, IssueStatusCategory, IssuePriority, IssueAssigneeType } from "./issue";
 import type { IssuePropertyValues, PropertyFilterValue } from "./property";
-import type { MemberRole } from "./workspace";
+import type { MemberKind, MemberRole } from "./workspace";
 import type { Project, ProjectStatus } from "./project";
 
 // Issue API
@@ -664,12 +664,17 @@ export interface UpdateMeRequest {
 export interface CreateMemberRequest {
   email: string;
   role?: MemberRole;
+  /** Identity type the invitee joins as; defaults to human. */
+  kind?: MemberKind;
   /** Required for a guest: the projects it can access. */
   project_ids?: string[];
 }
 
 export interface UpdateMemberRequest {
-  role: MemberRole;
+  /** Optional when only `kind` changes. */
+  role?: MemberRole;
+  /** Changes the member's identity type; owner/admin only, like role. */
+  kind?: MemberKind;
   /** Required when the member becomes a guest. */
   project_ids?: string[];
 }
@@ -721,6 +726,42 @@ export interface AuthorizeMcpOAuthRequest {
   workspace_id: string;
   access: "rw" | "ro";
   resource?: string;
+  /** An owner or admin may approve the connection for an associate of the
+   *  workspace; the client then acts as that associate. */
+  act_as_user_id?: string;
+}
+
+/** An MCP-only access key an admin issued to an associate. */
+export interface AssociateAccessKey {
+  id: string;
+  name: string;
+  token_prefix: string;
+  scopes: string[];
+  issued_by_name: string;
+  created_at: string;
+  last_used_at: string | null;
+}
+
+/** An OAuth connection an admin approved on an associate's behalf. */
+export interface AssociateConnection {
+  id: string;
+  client_name: string;
+  scopes: string[];
+  approved_by_name: string;
+  created_at: string;
+  last_used_at: string | null;
+}
+
+export interface AssociateAccess {
+  keys: AssociateAccessKey[];
+  connections: AssociateConnection[];
+}
+
+/** Returned once when a key is created; the raw key is never shown again. */
+export interface CreatedAssociateAccessKey extends AssociateAccessKey {
+  key: string;
+  mcp_url: string;
+  link_url: string;
 }
 
 export interface AuthorizeMcpOAuthResponse {

@@ -86,11 +86,27 @@ For CI jobs, scripts, or clients without browser OAuth support, expand **Headles
 Static MCP tokens are shown only once. Never commit them to repositories or share them in logs. Revoke leaked tokens immediately under **Settings → Multica MCP**.
 </Callout>
 
+## Connect an outside AI as an associate
+
+An **associate** is an AI assistant that lives outside Multica, such as ChatGPT, Grok, Gemini or Muse. It shows up as its own member, can be assigned issues, and never signs in with an email. A workspace owner or admin adds one in **Settings → Members → Add associate**, then picks how it connects in the member's **Connection** menu:
+
+- **Approve its connection (OAuth clients).** Clients that only support OAuth, such as ChatGPT and Gemini, use the normal endpoint URL. On the consent page, the owner or admin picks the associate under **Connect as**. The connection then works as the associate, while you stay signed in as yourself.
+- **Access key (header clients).** Clients that accept a header, such as Cursor, Grok, Muse or a bridge, use an access key made for that associate: send it as `Authorization: Bearer <key>` to the workspace endpoint.
+- **Private link (URL-only clients).** For a client that takes only a URL, use `https://api.multica.ai/w/<workspace-slug>/mcp/k/<key>`.
+
+Every access key and connection is limited to MCP, to one workspace and to that associate; it can be read-only, and it shows when it was last used. Revoking it, or removing the associate, cuts the access at once.
+
+<Callout type="warning">
+Anyone who has the private link acts as the associate. Multica hides the key in its own request logs, but proxies, browser history or the client itself may keep the full URL. Prefer the OAuth connection or a header where the client supports one, and revoke a link as soon as you think it leaked.
+</Callout>
+
 ## Curated tools and MCP Resources
 
-### Tools (13 curated actions)
+### Tools (14 curated actions)
 
-Read tools (`mcp:read`): `list_workspaces`, `search`, `get_project_context`, `list_issues`, `get_issue`, `list_docs`, `get_doc`, `list_agents_and_squads`.
+Read tools (`mcp:read`): `list_workspaces`, `search`, `get_project_context`, `list_issues`, `get_issue`, `list_docs`, `get_doc`, `list_agents_and_squads`, `list_members`.
+
+`list_members` finds visible workspace members by name or email (`query`) and returns `current_user_id`. Use a member's `user_id` as `assignee_id` with `assignee_type: member` when creating or updating an issue, or when filtering issues. Membership row IDs are not assignee IDs.
 
 Write tools (`mcp:write`): `create_issue`, `update_issue`, `add_comment`, `create_doc`, `edit_doc`.
 

@@ -72,7 +72,11 @@ var workspaceMemberInviteCmd = &cobra.Command{
 		"'workspace list'; if omitted the current default workspace is used " +
 		"(--workspace-id / MULTICA_WORKSPACE_ID / profile default).\n\n" +
 		"Role defaults to 'member'; pass '--role admin' to invite an admin. " +
-		"Owners cannot be invited.",
+		"Owners cannot be invited.\n\n" +
+		"Kind defaults to 'human'; pass '--kind associate' when the invitee is " +
+		"an AI assistant that runs outside Multica (ChatGPT, Grok, Gemini...) and " +
+		"signs in with its own account. Kind only labels the member; role still " +
+		"decides permissions.",
 	Args: cobra.RangeArgs(1, 2),
 	RunE: runWorkspaceMemberInvite,
 }
@@ -185,6 +189,7 @@ func init() {
 	workspaceGetCmd.Flags().String("output", "json", "Output format: table or json")
 	workspaceMemberListCmd.Flags().String("output", "table", "Output format: table or json")
 	workspaceMemberInviteCmd.Flags().String("role", "member", "Member role to grant: member or admin (owner is not allowed)")
+	workspaceMemberInviteCmd.Flags().String("kind", "human", "Member kind: human or associate (an AI assistant outside Multica)")
 	workspaceMemberInviteCmd.Flags().String("output", "table", "Output format: table or json")
 
 	workspaceUpdateCmd.Flags().String("name", "", "New workspace name")
@@ -811,7 +816,7 @@ func runWorkspaceMembers(cmd *cobra.Command, args []string) error {
 		return cli.PrintJSON(os.Stdout, members)
 	}
 
-	headers := []string{"USER ID", "NAME", "EMAIL", "ROLE"}
+	headers := []string{"USER ID", "NAME", "EMAIL", "ROLE", "KIND"}
 	rows := make([][]string, 0, len(members))
 	for _, m := range members {
 		rows = append(rows, []string{
@@ -819,6 +824,7 @@ func runWorkspaceMembers(cmd *cobra.Command, args []string) error {
 			strVal(m, "name"),
 			strVal(m, "email"),
 			strVal(m, "role"),
+			memberKindLabel(strVal(m, "kind")),
 		})
 	}
 	cli.PrintTable(os.Stdout, headers, rows)
@@ -847,6 +853,12 @@ func runWorkspaceMemberInvite(cmd *cobra.Command, args []string) error {
 		return fmt.Errorf("invalid --role %q; expected member or admin", role)
 	}
 
+	kindFlag, _ := cmd.Flags().GetString("kind")
+	kind, err := parseMemberKindFlag(kindFlag)
+	if err != nil {
+		return err
+	}
+
 	wsID, err := resolveWorkspaceArg(cmd, args[1:])
 	if err != nil {
 		return err
@@ -863,7 +875,7 @@ func runWorkspaceMemberInvite(cmd *cobra.Command, args []string) error {
 	ctx, cancel := cli.APIContext(context.Background())
 	defer cancel()
 
-	body := map[string]any{"email": email, "role": role}
+	body := map[string]any{"email": email, "role": role, "kind": kind}
 	var inv map[string]any
 	if err := client.PostJSON(ctx, "/api/workspaces/"+wsID+"/members", body, &inv); err != nil {
 		return fmt.Errorf("invite member: %w", err)
@@ -874,7 +886,32 @@ func runWorkspaceMemberInvite(cmd *cobra.Command, args []string) error {
 		return cli.PrintJSON(os.Stdout, inv)
 	}
 
-	fmt.Fprintf(os.Stdout, "Invitation sent to %s (role: %s, status: %s)\n",
-		strVal(inv, "invitee_email"), strVal(inv, "role"), strVal(inv, "status"))
+	fmt.Fprintf(os.Stdout, "Invitation sent to %s (role: %s, kind: %s, status: %s)\n",
+		strVal(inv, "invitee_email"), strVal(inv, "role"), memberKindLabel(strVal(inv, "kind")), strVal(inv, "status"))
 	return nil
+}
+
+// parseMemberKindFlag maps the --kind flag to the API's member kind.
+func parseMemberKindFlag(raw string) (string, error) {
+	switch strings.ToLower(strings.TrimSpace(raw)) {
+	case "", "human":
+		return "human", nil
+	case "associate":
+		return "associate", nil
+	default:
+		return "", fmt.Errorf("invalid --kind %q; expected human or associate", raw)
+	}
+}
+
+// memberKindLabel renders a member kind for tables. A server that predates
+// member kinds sends none, and every member there is human.
+func memberKindLabel(kind string) string {
+	switch kind {
+	case "", "human":
+		return "human"
+	case "associate":
+		return "associate"
+	default:
+		return kind
+	}
 }

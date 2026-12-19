@@ -22,5 +22,8 @@
     "breadcrumb_fallback": "Участник",
     "not_found_title": "Участник не найден",
     "not_found_description": "Возможно, этот участник покинул рабочее пространство."
+  },
+  "kind": {
+    "associate": "Партнёр"
   }
 }

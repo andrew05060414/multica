@@ -29,6 +29,9 @@ type InvitationResponse struct {
 	InviteeEmail  string  `json:"invitee_email"`
 	InviteeUserID *string `json:"invitee_user_id"`
 	Role          string  `json:"role"`
+	// MemberKind is the identity type the invitee joins as ("human" or
+	// "associate"); it is returned as "kind", the member field it becomes.
+	MemberKind string `json:"kind"`
 	// ProjectIDs are the projects a guest invitee joins on acceptance.
 	ProjectIDs []string `json:"project_ids,omitempty"`
 	Status     string   `json:"status"`
@@ -49,6 +52,7 @@ func invitationToResponse(inv db.WorkspaceInvitation) InvitationResponse {
 		InviteeEmail:  inv.InviteeEmail,
 		InviteeUserID: uuidToPtr(inv.InviteeUserID),
 		Role:          inv.Role,
+		MemberKind:    inv.MemberKind,
 		ProjectIDs:    uuidsToStrings(inv.ProjectIds),
 		Status:        inv.Status,
 		CreatedAt:     timestampToString(inv.CreatedAt),
@@ -86,6 +90,11 @@ func (h *Handler) CreateInvitation(w http.ResponseWriter, r *http.Request) {
 	}
 	if role == "owner" {
 		writeError(w, http.StatusBadRequest, "cannot invite as owner")
+		return
+	}
+	memberKind, valid := normalizeMemberKind(req.Kind)
+	if !valid {
+		writeError(w, http.StatusBadRequest, "invalid member kind")
 		return
 	}
 	guest := projectaccess.IsGuestRole(role)
@@ -206,6 +215,7 @@ func (h *Handler) CreateInvitation(w http.ResponseWriter, r *http.Request) {
 		InviteeEmail: email, InviteeUserID: inviteeUserID, Role: role,
 		ExpiresAt:  pgtype.Timestamptz{Time: expiresAt, Valid: true},
 		ProjectIds: guestProjects,
+		MemberKind: memberKind,
 	}
 	var inv db.WorkspaceInvitation
 	var limitAdmission memberLimitAdmission
@@ -337,6 +347,7 @@ func (h *Handler) ListWorkspaceInvitations(w http.ResponseWriter, r *http.Reques
 			InviteeEmail:  row.InviteeEmail,
 			InviteeUserID: uuidToPtr(row.InviteeUserID),
 			Role:          row.Role,
+			MemberKind:    row.MemberKind,
 			ProjectIDs:    visibleProjectIDs(hidden, uuidsToStrings(row.ProjectIds)),
 			Status:        row.Status,
 			CreatedAt:     timestampToString(row.CreatedAt),
@@ -491,6 +502,7 @@ func (h *Handler) ListMyInvitations(w http.ResponseWriter, r *http.Request) {
 			InviteeEmail:  row.InviteeEmail,
 			InviteeUserID: uuidToPtr(row.InviteeUserID),
 			Role:          row.Role,
+			MemberKind:    row.MemberKind,
 			Status:        row.Status,
 			CreatedAt:     timestampToString(row.CreatedAt),
 			UpdatedAt:     timestampToString(row.UpdatedAt),
@@ -639,6 +651,7 @@ func (h *Handler) AcceptInvitation(w http.ResponseWriter, r *http.Request) {
 		WorkspaceID: accepted.WorkspaceID,
 		UserID:      user.ID,
 		Role:        accepted.Role,
+		Kind:        accepted.MemberKind,
 	})
 	if err != nil {
 		if isUniqueViolation(err) {

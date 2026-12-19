@@ -9,6 +9,10 @@ const apiMocks = vi.hoisted(() => ({
   authorizeMcpOAuth: vi.fn(),
 }));
 
+const memberState = vi.hoisted(() => ({
+  members: [] as Array<Record<string, unknown>>,
+}));
+
 vi.mock("@multica/core/api", () => ({
   api: apiMocks,
 }));
@@ -20,6 +24,10 @@ vi.mock("@multica/core/workspace/queries", () => ({
       { id: "ws-1", name: "Acme", slug: "acme" },
       { id: "ws-2", name: "Beta", slug: "beta" },
     ],
+  }),
+  memberListOptions: (wsId: string) => ({
+    queryKey: ["workspaces", wsId, "members"],
+    queryFn: async () => memberState.members,
   }),
 }));
 
@@ -65,6 +73,7 @@ function renderPage(
 describe("McpOAuthAuthorizePage", () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    memberState.members = [];
     apiMocks.getMcpOAuthClientInfo.mockResolvedValue({
       client_id: "moc_test_client",
       client_name: "Cursor",
@@ -109,6 +118,27 @@ describe("McpOAuthAuthorizePage", () => {
     expect(onRedirect).toHaveBeenCalledWith(
       "http://127.0.0.1:54321/callback?code=mocd_123&state=state-xyz",
     );
+  });
+
+  it("lets an owner connect the AI as one of the workspace's associates", async () => {
+    memberState.members = [
+      { user_id: "u-owner", email: "user@example.com", name: "Andrew", role: "owner", kind: "human" },
+      { user_id: "u-dot", email: "associate-1@associate.multica.invalid", name: "Dot-0", role: "member", kind: "associate" },
+    ];
+    renderPage();
+    expect(await screen.findByTestId("oauth-act-as")).toBeInTheDocument();
+  });
+
+  it("hides the associate choice from a plain member", async () => {
+    memberState.members = [
+      { user_id: "u-me", email: "user@example.com", name: "Me", role: "member", kind: "human" },
+      { user_id: "u-dot", email: "associate-1@associate.multica.invalid", name: "Dot-0", role: "member", kind: "associate" },
+    ];
+    renderPage();
+    await screen.findByText("Authorize Cursor to access Multica");
+    await waitFor(() => {
+      expect(screen.queryByTestId("oauth-act-as")).not.toBeInTheDocument();
+    });
   });
 
   it("redirects with access_denied when cancelled", async () => {

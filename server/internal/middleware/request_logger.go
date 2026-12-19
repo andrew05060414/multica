@@ -57,6 +57,11 @@ const webhookIngressPathPrefix = "/api/webhooks/autopilots/"
 // only credential gating the route. Without redaction, every successful
 // delivery prints a replayable URL into the structured log stream.
 func redactWebhookPath(path string) string {
+	// Associate access links carry their key as the last path segment
+	// (/w/{slug}/mcp/k/{key}); it is a bearer credential like the webhook token.
+	if i := strings.Index(path, mcpAccessLinkSegment); i >= 0 {
+		return path[:i+len(mcpAccessLinkSegment)] + "[redacted]"
+	}
 	if !strings.HasPrefix(path, webhookIngressPathPrefix) {
 		return path
 	}

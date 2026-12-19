@@ -1947,6 +1947,17 @@ func NewRouterWithOptions(pool *pgxpool.Pool, hub *realtime.Hub, bus *events.Bus
 		r.Handle("/api/mcp", mcpService)
 		r.Handle("/api/w/{slug}/mcp", mcpService)
 	})
+	// Associate access links: the key rides in the URL for MCP clients that
+	// accept nothing but a URL. MCPAccessLink turns it back into a bearer
+	// token before the usual MCP auth runs.
+	r.Group(func(r chi.Router) {
+		r.Use(mcpoauth.PublicCORS)
+		r.Use(middleware.MCPAccessLink(queries))
+		r.Use(middleware.MCPAuthWithPublicURL(queries, patCache, mcpPublicURL))
+		r.Use(middleware.MCPRateLimit(rdb, envPositiveInt("RATE_LIMIT_PUBLIC_MCP", 120), time.Minute))
+		r.Handle("/w/{slug}/mcp/k/{key}", mcpService)
+		r.Handle("/api/w/{slug}/mcp/k/{key}", mcpService)
+	})
 
 	// Public Plugin Action API. This is the stable, globally versioned contract
 	// exposed on the Plugin API origin. It accepts only mpi_/mpc_ bearer tokens;
@@ -2120,11 +2131,16 @@ func NewRouterWithOptions(pool *pgxpool.Pool, hub *realtime.Hub, bus *events.Bus
 					// human: an agent run would otherwise manage members with its
 					// runtime owner's authority.
 					r.With(handler.RequireHumanActor).Post("/members", h.CreateInvitation)
+					r.With(handler.RequireHumanActor).Post("/associates", h.CreateAssociate)
 					r.Route("/members/{memberId}", func(r chi.Router) {
 						r.Use(handler.RequireHumanActor)
 						r.Patch("/", h.UpdateMember)
 						r.Delete("/", h.DeleteMember)
 						r.Put("/projects", h.SetMemberProjects)
+						r.Get("/access", h.GetAssociateAccess)
+						r.Post("/access/keys", h.CreateAssociateAccessKey)
+						r.Delete("/access/keys/{keyId}", h.RevokeAssociateAccessKey)
+						r.Delete("/access/connections/{grantId}", h.RevokeAssociateConnection)
 					})
 					r.With(handler.RequireHumanActor).Delete("/invitations/{invitationId}", h.RevokeInvitation)
 					// Curating the shared MCP library is an admin action.
@@ -3240,9 +3256,11 @@ func (mc *membershipChecker) Members(ctx context.Context, identities []realtime.
 func newPublicMCPBackendRouter(h *handler.Handler, queries *db.Queries) http.Handler {
 	r := chi.NewRouter()
 	r.Get("/api/workspaces", h.ListWorkspaces)
+	r.With(middleware.RequireWorkspaceMemberFromURL(queries, "id")).Get("/api/workspaces/{id}/members", h.ListMembersWithUser)
 
 	r.Group(func(r chi.Router) {
 		r.Use(middleware.RequireWorkspaceMember(queries))
+		r.Get("/api/labels", h.ListLabels)
 
 		r.Route("/api/issues", func(r chi.Router) {
 			r.Get("/search", h.SearchIssues)

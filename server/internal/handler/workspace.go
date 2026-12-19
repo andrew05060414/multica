@@ -181,7 +181,10 @@ type MemberResponse struct {
 	WorkspaceID string `json:"workspace_id"`
 	UserID      string `json:"user_id"`
 	Role        string `json:"role"`
-	CreatedAt   string `json:"created_at"`
+	// Kind is the member's identity type: "human", or "associate" for an AI
+	// assistant that runs outside Multica and signs in as a member.
+	Kind      string `json:"kind"`
+	CreatedAt string `json:"created_at"`
 }
 
 func memberToResponse(m db.Member) MemberResponse {
@@ -190,6 +193,7 @@ func memberToResponse(m db.Member) MemberResponse {
 		WorkspaceID: uuidToString(m.WorkspaceID),
 		UserID:      uuidToString(m.UserID),
 		Role:        m.Role,
+		Kind:        m.Kind,
 		CreatedAt:   timestampToString(m.CreatedAt),
 	}
 }
@@ -413,6 +417,7 @@ func (h *Handler) CreateWorkspace(w http.ResponseWriter, r *http.Request) {
 		WorkspaceID: ws.ID,
 		UserID:      parseUUID(userID),
 		Role:        "owner",
+		Kind:        MemberKindHuman,
 	})
 	if err != nil {
 		slog.Warn("add owner failed", append(logger.RequestAttrs(r), "error", err)...)
@@ -647,6 +652,7 @@ type MemberWithUserResponse struct {
 	WorkspaceID string  `json:"workspace_id"`
 	UserID      string  `json:"user_id"`
 	Role        string  `json:"role"`
+	Kind        string  `json:"kind"`
 	CreatedAt   string  `json:"created_at"`
 	Name        string  `json:"name"`
 	Email       string  `json:"email"`
@@ -722,6 +728,7 @@ func (h *Handler) ListMembersWithUser(w http.ResponseWriter, r *http.Request) {
 			WorkspaceID: uuidToString(m.WorkspaceID),
 			UserID:      uuidToString(m.UserID),
 			Role:        m.Role,
+			Kind:        m.Kind,
 			CreatedAt:   timestampToString(m.CreatedAt),
 			Name:        m.UserName,
 			Email:       m.UserEmail,
@@ -739,6 +746,8 @@ func (h *Handler) ListMembersWithUser(w http.ResponseWriter, r *http.Request) {
 type CreateMemberRequest struct {
 	Email string `json:"email"`
 	Role  string `json:"role"`
+	// Kind is the identity type the invitee joins as; empty means human.
+	Kind string `json:"kind,omitempty"`
 	// ProjectIDs are required for a guest and ignored otherwise.
 	ProjectIDs []string `json:"project_ids,omitempty"`
 }
@@ -749,6 +758,7 @@ func (h *Handler) memberWithUserResponse(member db.Member, user db.User) MemberW
 		WorkspaceID: uuidToString(member.WorkspaceID),
 		UserID:      uuidToString(member.UserID),
 		Role:        member.Role,
+		Kind:        member.Kind,
 		CreatedAt:   timestampToString(member.CreatedAt),
 		Name:        user.Name,
 		Email:       user.Email,
@@ -777,8 +787,31 @@ func normalizeMemberRole(role string) (string, bool) {
 	}
 }
 
+// Member kinds: the identity type of a member, separate from its role. Role
+// decides permissions; kind only says who the account is. An associate is an
+// assistant that runs outside Multica (not one of the workspace's agents) and
+// signs in with its own member account.
+const (
+	MemberKindHuman     = "human"
+	MemberKindAssociate = "associate"
+)
+
+func normalizeMemberKind(kind string) (string, bool) {
+	switch strings.TrimSpace(kind) {
+	case "", MemberKindHuman:
+		return MemberKindHuman, true
+	case MemberKindAssociate:
+		return MemberKindAssociate, true
+	default:
+		return "", false
+	}
+}
+
 type UpdateMemberRequest struct {
+	// Role is optional when Kind is given.
 	Role string `json:"role"`
+	// Kind, when present, changes the member's identity type.
+	Kind *string `json:"kind,omitempty"`
 	// ProjectIDs are required when the member becomes a guest.
 	ProjectIDs []string `json:"project_ids,omitempty"`
 }
@@ -806,9 +839,25 @@ func (h *Handler) UpdateMember(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusBadRequest, "invalid request body")
 		return
 	}
+	// An explicit kind must name one; only a create defaults an empty kind.
+	kind := ""
+	if req.Kind != nil {
+		validKind := strings.TrimSpace(*req.Kind) != ""
+		if validKind {
+			kind, validKind = normalizeMemberKind(*req.Kind)
+		}
+		if !validKind {
+			writeError(w, http.StatusBadRequest, "invalid member kind")
+			return
+		}
+	}
 	if strings.TrimSpace(req.Role) == "" {
-		writeError(w, http.StatusBadRequest, "role is required")
-		return
+		if kind == "" {
+			writeError(w, http.StatusBadRequest, "role is required")
+			return
+		}
+		// A kind-only change keeps the role.
+		req.Role = target.Role
 	}
 
 	role, valid := normalizeMemberRole(req.Role)
@@ -820,6 +869,18 @@ func (h *Handler) UpdateMember(w http.ResponseWriter, r *http.Request) {
 	if (target.Role == "owner" || role == "owner") && requester.Role != "owner" {
 		writeError(w, http.StatusForbidden, "insufficient permissions")
 		return
+	}
+	roleChanged := role != target.Role
+	if kind != "" && kind != target.Kind && target.Kind == MemberKindAssociate {
+		account, err := h.Queries.GetUser(r.Context(), target.UserID)
+		if err != nil {
+			writeError(w, http.StatusInternalServerError, "failed to verify associate account")
+			return
+		}
+		if IsAssociateEmail(account.Email) {
+			writeError(w, http.StatusBadRequest, "dedicated associate accounts cannot sign in as people")
+			return
+		}
 	}
 
 	if target.Role == "owner" && role != "owner" {
@@ -853,6 +914,9 @@ func (h *Handler) UpdateMember(w http.ResponseWriter, r *http.Request) {
 		}
 	case wasGuest && !toGuest:
 		updatedMember, ok = h.promoteGuest(w, r, target, role)
+	case !roleChanged && kind != "":
+		// Only the kind changes below.
+		updatedMember = target
 	default:
 		updatedMember, err = h.updateMemberRoleFrom(r.Context(), target, role)
 		if err != nil {
@@ -862,6 +926,13 @@ func (h *Handler) UpdateMember(w http.ResponseWriter, r *http.Request) {
 	}
 	if !ok {
 		return
+	}
+	if kind != "" && kind != updatedMember.Kind {
+		updatedMember, err = h.Queries.UpdateMemberKind(r.Context(), db.UpdateMemberKindParams{ID: updatedMember.ID, Kind: kind})
+		if err != nil {
+			writeError(w, http.StatusInternalServerError, "failed to update member")
+			return
+		}
 	}
 
 	h.MembershipCache.Invalidate(r.Context(), uuidToString(target.UserID), workspaceID)
@@ -965,6 +1036,9 @@ func (h *Handler) DeleteMember(w http.ResponseWriter, r *http.Request) {
 	h.settleMemberCapacityRelease(r.Context(), uuid.UUID(target.WorkspaceID.Bytes), uuid.UUID(target.ID.Bytes))
 
 	h.MembershipCache.Invalidate(r.Context(), uuidToString(target.UserID), workspaceID)
+	if target.Kind == MemberKindAssociate {
+		h.revokeAssociateAccess(r, target.WorkspaceID, target.UserID)
+	}
 
 	wsIDStr := uuidToString(requester.WorkspaceID)
 	logRevocation(result, wsIDStr, uuidToString(target.UserID))

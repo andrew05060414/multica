@@ -185,3 +185,12 @@ UPDATE "user" SET
 WHERE id = $1
   AND deleted_at IS NULL
 RETURNING *;
+
+-- name: CreateAssociateUser :one
+-- The account behind an associate an admin adds directly. Its email is a
+-- reserved address on an .invalid domain: nobody can receive a sign-in code
+-- there, so the account is reached only through keys and approved
+-- connections.
+INSERT INTO "user" (name, email)
+VALUES ($1, $2)
+RETURNING *;

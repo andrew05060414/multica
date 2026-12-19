@@ -4,7 +4,7 @@ This patch keeps the Windows desktop app on its installed build. The production 
 
 ## Port to a later desktop release
 
-The portable source patch is `windows-update-guard-0.17.0.patch`. Apply it to the desktop source tree with `git apply --3way`. If upstream changed the updater, carry the same policy through `apps/desktop/src/main/index.ts` and every updater entry point in `apps/desktop/src/main/updater.ts`, then update the focused updater test. Keep the guard enabled only for the Windows production build.
+The portable source patch is `patches/multica-windows-update-guard/windows-update-guard-0.17.0.patch`. Apply it from the repository root with `git apply --3way patches/multica-windows-update-guard/windows-update-guard-0.17.0.patch`. If upstream changed the updater, carry the same policy through `apps/desktop/src/main/index.ts` and every updater entry point in `apps/desktop/src/main/updater.ts`, then update the focused updater test. Keep the guard enabled only for the Windows production build.
 
 Build the desktop bundle and repackage the Windows app from `apps/desktop` with `pnpm exec electron-vite build` followed by `pnpm exec electron-builder --dir --win --x64 --publish never`. Install the resulting `dist/win-unpacked/resources/app.asar` only after confirming the local daemon reports zero active tasks and the app has exited normally.
 

@@ -14,6 +14,11 @@ export function isAssociateMember(member: { kind?: MemberKind | null } | null | 
   return member?.kind === "associate";
 }
 
+/** Only dedicated accounts can be connected by a workspace manager. */
+export function isManagedAssociate(member: { kind?: MemberKind | null; email: string }): boolean {
+  return isAssociateMember(member) && member.email.toLowerCase().endsWith("@associate.multica.invalid");
+}
+
 /** Neutral label shown beside an associate's name. */
 export function AssociateBadge({ className }: { className?: string }) {
   const { t } = useT("members");

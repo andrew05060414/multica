@@ -1852,6 +1852,7 @@
     "guest_projects_hint": "Les invités ne voient ni les autres projets, ni les agents, automatisations ou réglages.",
     "invite_guest_button": "Inviter l'invité",
     "all_label": "Tous",
+    "associates_label": "Associés",
     "guests_label": "Invités",
     "guest_count": "Invités : {{count}}",
     "guest_limit_usage": "{{used}} / {{limit}} invités",

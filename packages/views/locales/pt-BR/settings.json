@@ -1852,6 +1852,7 @@
     "guest_projects_hint": "Convidados não podem ver outros projetos, agentes, automações nem configurações.",
     "invite_guest_button": "Convidar convidado",
     "all_label": "Todos",
+    "associates_label": "Associados",
     "guests_label": "Convidados",
     "guest_count": "Convidados: {{count}}",
     "guest_limit_usage": "{{used}} / {{limit}} convidados",

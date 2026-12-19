@@ -1884,6 +1884,7 @@
     "guest_projects_hint": "Гости не видят другие проекты, агентов, автоматизации и настройки.",
     "invite_guest_button": "Пригласить гостя",
     "all_label": "Все",
+    "associates_label": "Внешние партнёры",
     "guests_label": "Гости",
     "guest_count": "Гостей: {{count}}",
     "guest_limit_usage": "Гостей: {{used}} из {{limit}}",

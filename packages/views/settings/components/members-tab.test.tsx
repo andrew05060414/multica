@@ -312,6 +312,15 @@ describe("MembersTab", () => {
     );
   });
 
+  it("filters associates independently of permission roles", async () => {
+    data.members = [...data.members, { ...member("user-4", "Dot Zero", "member"), kind: "associate" }];
+    const user = userEvent.setup();
+    renderWithI18n(<MembersTab />);
+    await user.click(screen.getByRole("tab", { name: /Associates\s*1/ }));
+    expect(screen.getByText("Dot Zero")).toBeInTheDocument();
+    expect(screen.queryByText("Alan Turing")).toBeNull();
+  });
+
   it("lets a manager switch a member to an associate and back", async () => {
     mockUpdateMember.mockResolvedValue({});
     data.members = [

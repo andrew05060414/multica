@@ -1836,6 +1836,7 @@
     "guest_projects_hint": "訪客看不到其他專案、智慧體、自動化和設定。",
     "invite_guest_button": "邀請訪客",
     "all_label": "全部",
+    "associates_label": "外部搭檔",
     "guests_label": "訪客",
     "guest_count": "{{count}} 位訪客",
     "guest_limit_usage": "{{used}} / {{limit}} 位訪客",

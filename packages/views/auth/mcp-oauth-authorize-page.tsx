@@ -2,6 +2,7 @@
 
 import { useEffect, useMemo, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
+import { isManagedAssociate } from "../members/associate-badge";
 import {
   ArrowLeftRight,
   Check,
@@ -196,7 +197,7 @@ export function McpOAuthAuthorizePage({
       (m) => m.email.toLowerCase() === email.toLowerCase(),
     );
     if (self?.role !== "owner" && self?.role !== "admin") return [];
-    return workspaceMembers.filter((m) => m.kind === "associate");
+    return workspaceMembers.filter(isManagedAssociate);
   }, [workspaceMembers, email]);
   useEffect(() => {
     setActAsUserId("");

@@ -1836,6 +1836,7 @@
     "guest_projects_hint": "ゲストは他のプロジェクト、エージェント、オートパイロット、設定を見られません。",
     "invite_guest_button": "ゲストを招待",
     "all_label": "すべて",
+    "associates_label": "外部パートナー",
     "guests_label": "ゲスト",
     "guest_count": "ゲスト {{count}} 人",
     "guest_limit_usage": "ゲスト {{used}} / {{limit}} 人",

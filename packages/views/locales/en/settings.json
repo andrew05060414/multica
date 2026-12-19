@@ -1852,6 +1852,7 @@
     "guest_projects_hint": "Guests can't see other projects, agents, autopilots or settings.",
     "invite_guest_button": "Invite guest",
     "all_label": "All",
+    "associates_label": "Associates",
     "guests_label": "Guests",
     "guest_count": "Guests: {{count}}",
     "guest_limit_usage": "{{used}} / {{limit}} guests",

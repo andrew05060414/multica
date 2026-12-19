@@ -1800,7 +1800,7 @@
         "description": "登录 Multica 的人"
       },
       "associate": {
-        "label": "搭档",
+        "label": "外部搭档",
         "description": "Multica 之外的 AI 助手（ChatGPT、Grok、Gemini、Muse 等）。它不登录账号，用接入密钥或由你批准连接来接入。不是工作区智能体。"
       }
     },
@@ -1836,6 +1836,7 @@
     "guest_projects_hint": "访客看不到其他项目、智能体、自动化和设置。",
     "invite_guest_button": "邀请访客",
     "all_label": "全部",
+    "associates_label": "外部搭档",
     "guests_label": "访客",
     "guest_count": "{{count}} 位访客",
     "guest_limit_usage": "{{used}} / {{limit}} 位访客",
@@ -1861,8 +1862,8 @@
     "revoke_invitation_confirm": "撤销邀请",
     "remove_member_confirm": "移除成员",
     "associate": {
-      "add_button": "添加搭档",
-      "add_title": "添加搭档",
+      "add_button": "添加外部搭档",
+      "add_title": "添加外部搭档",
       "add_description": "Multica 之外的 AI 助手，比如 ChatGPT、Grok、Gemini 或 Muse。不需要邮箱，也不登录。加好之后，给它一个接入密钥，或者在它的授权页上选\"以这个搭档的身份连接\"。",
       "name_label": "名字",
       "name_placeholder": "比如 Dot-0",

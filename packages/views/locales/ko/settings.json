@@ -1672,6 +1672,7 @@
     "guest_projects_hint": "게스트는 다른 프로젝트, 에이전트, 자동화, 설정을 볼 수 없습니다.",
     "invite_guest_button": "게스트 초대",
     "all_label": "전체",
+    "associates_label": "외부 파트너",
     "guests_label": "게스트",
     "guest_count": "게스트 {{count}}명",
     "guest_limit_usage": "게스트 {{used}} / {{limit}}명",

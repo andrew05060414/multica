@@ -124,7 +124,7 @@ import { resolveSettingsLocation, settingsHref } from "./settings-navigation";
 import { formatStripeMinorAmount } from "./billing-format";
 import { PaidFeatureNotice, usePaidFeatureErrorMessage } from "../../billing";
 import { GuestProjectsDialog, GuestProjectsField, useShareableProjects } from "./guest-projects";
-import { AssociateBadge, isAssociateMember } from "../../members/associate-badge";
+import { AssociateBadge, isAssociateMember, isManagedAssociate } from "../../members/associate-badge";
 import { AddAssociateDialog, AssociateAccessDialog } from "../../members/associate-access-dialog";
 import {
   isSingleSeatInvitePreview,
@@ -147,7 +147,7 @@ const HELD_INVITE_RETRY_MS = 6_000;
 const INVITE_EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
 // "members" lists everyone; with guests on, "seated" and "guests" split it.
-type MembersView = "members" | "seated" | "guests" | "invitations" | "links";
+type MembersView = "members" | "seated" | "guests" | "associates" | "invitations" | "links";
 
 // A seat bought to invite someone, or to turn a guest into a member.
 type InviteSeatPurchase = {
@@ -276,6 +276,7 @@ function MemberRow({
   const roleConfig = useRoleLabels();
   const kindConfig = useKindLabels();
   const memberKind: MemberKind = isAssociateMember(member) ? "associate" : "human";
+  const managedAssociate = isManagedAssociate(member);
   const rc = roleConfig[member.role];
   const RoleIcon = rc.icon;
   const canEditRole = canManage && !isSelf && (member.role !== "owner" || canManageOwners);
@@ -311,7 +312,7 @@ function MemberRow({
         </div>
         <div className="truncate text-caption text-muted-foreground">
           {/* An associate's address is a placeholder no one reads. */}
-          {memberKind === "associate" ? t(($) => $.members.associate.no_sign_in) : member.email}
+          {managedAssociate ? t(($) => $.members.associate.no_sign_in) : member.email}
         </div>
       </div>
       <span className="hidden w-32 shrink-0 text-caption tabular-nums text-muted-foreground @lg/members:block">
@@ -380,7 +381,7 @@ function MemberRow({
                 })}
               </DropdownMenuGroup>
             )}
-            {canEditRole && (
+            {canEditRole && !managedAssociate && (
               <>
                 <DropdownMenuSeparator />
                 <DropdownMenuGroup>
@@ -404,7 +405,7 @@ function MemberRow({
                 </DropdownMenuGroup>
               </>
             )}
-            {canManage && memberKind === "associate" && (
+            {canManage && managedAssociate && (
               <>
                 <DropdownMenuSeparator />
                 <DropdownMenuItem onClick={onManageAccess}>
@@ -578,6 +579,7 @@ export function MembersTab() {
     requestedView === "invitations" ||
     requestedView === "links" ||
     requestedView === "seated" ||
+    requestedView === "associates" ||
     requestedView === "guests"
       ? requestedView
       : "members";
@@ -710,6 +712,7 @@ export function MembersTab() {
   const shareableProjects = useShareableProjects(wsId);
   const projectTitles = new Map(shareableProjects.map((project) => [project.id, project.title]));
   const guestCount = members.filter((m) => m.role === "guest").length;
+  const associateCount = members.filter(isAssociateMember).length;
   // Business allows a flat number of guests, whatever its seat count
   // (MUL-10513). Like the member limit, only an enforced limit is shown.
   const guestLimit = useQuery({
@@ -791,11 +794,17 @@ export function MembersTab() {
         : null;
   const guestInviteMissingProjects = inviteRole === "guest" && inviteProjects.length === 0;
   const needle = memberQuery.trim().toLocaleLowerCase();
-  const peopleView = showGuestViews && (view === "seated" || view === "guests") ? view : "members";
+  const peopleView =
+    view === "associates" && associateCount > 0
+      ? view
+      : showGuestViews && (view === "seated" || view === "guests")
+        ? view
+        : "members";
   const visibleMembers = members.filter(
     (m) =>
       (peopleView !== "seated" || m.role !== "guest") &&
       (peopleView !== "guests" || m.role === "guest") &&
+      (peopleView !== "associates" || isAssociateMember(m)) &&
       (!needle ||
         m.name.toLocaleLowerCase().includes(needle) ||
         m.email.toLocaleLowerCase().includes(needle)),
@@ -1406,7 +1415,7 @@ export function MembersTab() {
   const views: { value: MembersView; label: string; count: number }[] = [
     {
       value: "members",
-      label: showGuestViews ? t(($) => $.members.all_label) : t(($) => $.members.members_label),
+      label: showGuestViews || associateCount > 0 ? t(($) => $.members.all_label) : t(($) => $.members.members_label),
       count: members.length,
     },
     ...(showGuestViews
@@ -1419,13 +1428,16 @@ export function MembersTab() {
           { value: "guests" as const, label: t(($) => $.members.guests_label), count: guestCount },
         ]
       : []),
+    ...(associateCount > 0
+      ? [{ value: "associates" as const, label: t(($) => $.members.associates_label), count: associateCount }]
+      : []),
     { value: "invitations", label: t(($) => $.members.pending_label), count: invitations.length },
     ...(canManageWorkspace
       ? [{ value: "links" as const, label: t(($) => $.members.share_links_label), count: shareLinks.length }]
       : []),
   ];
   const activeView = views.some((item) => item.value === view) ? view : "members";
-  const isPeopleView = activeView === "members" || activeView === "seated" || activeView === "guests";
+  const isPeopleView = activeView !== "invitations" && activeView !== "links";
 
   return (
     <SettingsTab

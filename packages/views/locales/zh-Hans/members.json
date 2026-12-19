@@ -21,6 +21,6 @@
     "not_found_description": "该成员可能已经离开工作区。"
   },
   "kind": {
-    "associate": "搭档"
+    "associate": "外部搭档"
   }
 }

@@ -903,6 +903,7 @@ if (process.defaultApp) {
 
 // --- Single instance lock ------------------------------------------------
 
+let prepareHarborUpdate: (() => Promise<void>) | undefined;
 const gotTheLock = app.requestSingleInstanceLock();
 
 if (!gotTheLock) {
@@ -918,6 +919,10 @@ if (!gotTheLock) {
 
   // Windows/Linux: second instance passes deep link via argv
   app.on("second-instance", (_event, argv) => {
+    if (process.platform === "win32" && argv.includes("--harbor-prepare-update")) {
+      void prepareHarborUpdate?.().catch((err) => console.warn("[harbor] deferred", err));
+      return;
+    }
     const window = ensureMainWindow();
     if (window) focusWindow(window);
 
@@ -1397,6 +1402,30 @@ if (!gotTheLock) {
         },
       },
     );
+
+    // Only quit from the tray. No URL, executable or installer is accepted here.
+    let preparingHarbor = false;
+    prepareHarborUpdate = async () => {
+      const visible = () => BrowserWindow.getAllWindows().some((win) => win.isVisible());
+      if (preparingHarbor || !desktopInitialized || visible()) return;
+      preparingHarbor = true;
+      let stopping = false;
+      try {
+        const status = await daemonController.getStatus();
+        if (!(status.state === "stopped" ||
+              (status.state === "running" && status.activeTaskCount === 0)) || visible()) return;
+        stopping = true;
+        const result = await prepareDaemonForUpdateInstall({ interruptActiveTasks: false });
+        if (result.kind !== "ready" || visible()) return;
+        app.quit();
+        // A vetoed quit must not leave the daemon suspended.
+        setTimeout(resumeDaemonAfterAbortedUpdateInstall, 8000).unref();
+        stopping = false;
+      } finally {
+        if (stopping) resumeDaemonAfterAbortedUpdateInstall();
+        preparingHarbor = false;
+      }
+    };
 
     const handleCheckForUpdates = () => {
       dispatchAppMenuCommand("open-updates-settings");

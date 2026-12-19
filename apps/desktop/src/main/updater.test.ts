@@ -577,6 +577,62 @@ describe("setupAutoUpdater", () => {
     expect(ctx.checkForUpdates).toHaveBeenCalledTimes(1);
   });
 
+  it("blocks all Windows update paths when this build disables updates", async () => {
+    const prefsPath = updaterPreferencesPath(ctx.userDataPath);
+    writeFileSync(
+      prefsPath,
+      JSON.stringify({ automaticUpdates: true, dismissedVersion: "0.17.0" }),
+    );
+    autoUpdater.autoDownload = true;
+    autoUpdater.autoInstallOnAppQuit = true;
+    setupAutoUpdater(() => [], {
+      platform: "win32",
+      disableWindowsUpdates: true,
+      daemonGate: {
+        prepare: vi.fn(async () => ({ kind: "ready" as const })),
+        resumeAfterAbortedInstall: vi.fn(),
+        confirmInstallWhileBusy: vi.fn(async () => false),
+      },
+    });
+
+    await expect(invokeIpc("updater:get-preferences")).resolves.toEqual({
+      automaticUpdates: false,
+      dismissedVersion: "0.17.0",
+    });
+    await expect(invokeIpc("updater:set-automatic-updates", true)).resolves.toEqual({
+      automaticUpdates: false,
+      dismissedVersion: "0.17.0",
+    });
+    expect(JSON.parse(readFileSync(prefsPath, "utf-8"))).toEqual({
+      automaticUpdates: false,
+      dismissedVersion: "0.17.0",
+    });
+    expect(autoUpdater.autoDownload).toBe(false);
+    expect(autoUpdater.autoInstallOnAppQuit).toBe(false);
+    expect(vi.getTimerCount()).toBe(0);
+
+    await vi.advanceTimersByTimeAsync(5_000);
+    await expect(invokeIpc("updater:check")).resolves.toEqual({
+      ok: false,
+      error: "Updates are disabled for this Windows build.",
+      reason: "unavailable",
+    });
+    await expect(invokeIpc("updater:download")).resolves.toBe(false);
+    await expect(invokeIpc("updater:install")).resolves.toBeUndefined();
+    emitUpdater("update-downloaded", { version: "0.18.0" });
+    await expect(invokeIpc("updater:get-download-state")).resolves.toEqual({
+      status: "idle",
+    });
+    expect(ctx.checkForUpdates).not.toHaveBeenCalled();
+    expect(ctx.downloadUpdate).not.toHaveBeenCalled();
+    expect(ctx.quitAndInstall).not.toHaveBeenCalled();
+    expect(ctx.appQuit).not.toHaveBeenCalled();
+
+    const quitEvent = { preventDefault: vi.fn() };
+    emitApp("before-quit", quitEvent);
+    expect(quitEvent.preventDefault).not.toHaveBeenCalled();
+  });
+
   it("forwards update progress to a live renderer", () => {
     const { win, send } = makeWindow();
     setupAutoUpdater(() => [win]);

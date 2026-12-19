@@ -75,6 +75,7 @@ export interface UpdaterDaemonGate {
 
 export interface SetupAutoUpdaterOptions {
   daemonGate?: UpdaterDaemonGate;
+  disableWindowsUpdates?: boolean;
   platform?: NodeJS.Platform;
   onDownloadStateChange?: (state: UpdaterDownloadState) => void;
   getPreferredPromptWindow?: () => BrowserWindow | null;
@@ -258,6 +259,12 @@ export function setupAutoUpdater(
     return pending;
   }
   const platform = options.platform ?? process.platform;
+  const windowsUpdatesDisabled =
+    platform === "win32" && options.disableWindowsUpdates === true;
+  if (windowsUpdatesDisabled) {
+    autoUpdater.autoDownload = false;
+    autoUpdater.autoInstallOnAppQuit = false;
+  }
   // Only Windows locks a running executable against replacement; macOS and
   // Linux keep their existing update path untouched.
   const daemonGate = platform === "win32" ? (options.daemonGate ?? null) : null;
@@ -270,10 +277,16 @@ export function setupAutoUpdater(
   let startupTimer: ReturnType<typeof setTimeout> | null = null;
   let periodicTimer: ReturnType<typeof setInterval> | null = null;
   const preferencesReady = loadUpdaterPreferences(preferencesFilePath).then(
-    (preferences) => {
-      automaticUpdatesEnabled = preferences.automaticUpdates;
+    async (preferences) => {
+      const effectivePreferences = windowsUpdatesDisabled
+        ? { ...preferences, automaticUpdates: false }
+        : preferences;
+      automaticUpdatesEnabled = effectivePreferences.automaticUpdates;
       dismissedVersion = preferences.dismissedVersion;
-      return preferences;
+      if (windowsUpdatesDisabled && preferences.automaticUpdates) {
+        await saveUpdaterPreferences(preferencesFilePath, effectivePreferences);
+      }
+      return effectivePreferences;
     },
   );
 
@@ -406,7 +419,7 @@ export function setupAutoUpdater(
   const runAutomaticCheck = (errorMessage: string): void => {
     void preferencesReady
       .then(() => {
-        if (!automaticUpdatesEnabled) return;
+        if (windowsUpdatesDisabled || !automaticUpdatesEnabled) return;
         return checkForUpdatesOnce();
       })
       .catch((err) => {
@@ -509,6 +522,7 @@ export function setupAutoUpdater(
   }
 
   autoUpdater.on("update-available", (info) => {
+    if (windowsUpdatesDisabled) return;
     setDownloadState({ status: "downloading", version: info.version });
     // Forwarded for renderer-side state tracking only; the notification UI
     // does not render an "available" affordance with autoDownload=true.
@@ -519,12 +533,14 @@ export function setupAutoUpdater(
   });
 
   autoUpdater.on("download-progress", (progress) => {
+    if (windowsUpdatesDisabled) return;
     broadcast("updater:download-progress", {
       percent: progress.percent,
     });
   });
 
   autoUpdater.on("update-downloaded", (info: UpdateDownloadedEvent) => {
+    if (windowsUpdatesDisabled) return;
     updateReadyToInstall = true;
     // Duplicate download events for a version that is already shown in a live
     // window must preserve ownership instead of re-prompting in another window.
@@ -619,10 +635,12 @@ export function setupAutoUpdater(
   // Retained for IPC back-compat with older renderer bundles. With
   // autoDownload=true the renderer no longer triggers this path.
   ipcMain.handle("updater:download", () => {
+    if (windowsUpdatesDisabled) return false;
     return autoUpdater.downloadUpdate();
   });
 
   const installUpdate = async () => {
+    if (windowsUpdatesDisabled) return;
     if (!daemonGate) {
       autoUpdater.quitAndInstall(false, true);
       return;
@@ -649,9 +667,12 @@ export function setupAutoUpdater(
 
       await preferencesReady;
       const wasEnabled = automaticUpdatesEnabled;
-      const preferences = await persistPreferences({ automaticUpdates: enabled });
+      const automaticUpdates = windowsUpdatesDisabled ? false : enabled;
+      const preferences = await persistPreferences({
+        automaticUpdates,
+      });
 
-      if (!enabled) {
+      if (!automaticUpdates) {
         cancelBackgroundChecks();
       } else if (!wasEnabled) {
         // If the startup check has already passed while the preference was off,
@@ -667,6 +688,13 @@ export function setupAutoUpdater(
   );
 
   const runManualUpdateCheck = async (): Promise<ManualUpdateCheckResult> => {
+    if (windowsUpdatesDisabled) {
+      return {
+        ok: false,
+        error: "Updates are disabled for this Windows build.",
+        reason: "unavailable",
+      };
+    }
     try {
       const result = (await checkForUpdatesOnce()) as
         | { updateInfo: { version: string }; isUpdateAvailable?: boolean }
@@ -700,7 +728,7 @@ export function setupAutoUpdater(
   // Initial check shortly after startup so we don't block boot, plus a
   // background poll for long-running sessions. Both are torn down when the
   // user disables automatic updates and re-armed when they turn them back on.
-  scheduleBackgroundChecks();
+  if (!windowsUpdatesDisabled) scheduleBackgroundChecks();
 
   return {
     checkForUpdates: runManualUpdateCheck,

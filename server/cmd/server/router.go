@@ -3260,6 +3260,7 @@ func newPublicMCPBackendRouter(h *handler.Handler, queries *db.Queries) http.Han
 
 	r.Group(func(r chi.Router) {
 		r.Use(middleware.RequireWorkspaceMember(queries))
+		r.Get("/api/labels", h.ListLabels)
 
 		r.Route("/api/issues", func(r chi.Router) {
 			r.Get("/search", h.SearchIssues)

@@ -1713,6 +1713,29 @@ func suppressOpenQuestionAsker(parent *db.Comment, content string, isAnswer bool
 	return append(suppress, parent.AuthorID)
 }
 
+// suppressRunningAgents keeps an MCP comment from starting the agents already at
+// work on the issue. A run whose own CLI is unusable posts its report through
+// its owner's MCP connection, so the report arrives as a member comment and
+// would start the same agent again after every run (PX-3330). MCP says which
+// client posted, never which run, so every running agent is left alone. Naming
+// an agent or squad still starts it.
+func (h *Handler) suppressRunningAgents(ctx context.Context, issueID pgtype.UUID, content string, suppress []pgtype.UUID) []pgtype.UUID {
+	if hasAgentOrSquadMention(util.ParseMentions(content)) {
+		return suppress
+	}
+	tasks, err := h.Queries.ListActiveTasksByIssue(ctx, issueID)
+	if err != nil {
+		slog.Warn("listing running agents for an MCP comment failed", "error", err, "issue_id", uuidToString(issueID))
+		return suppress
+	}
+	for _, task := range tasks {
+		if task.Status != "queued" {
+			suppress = append(suppress, task.AgentID)
+		}
+	}
+	return suppress
+}
+
 func commentAgentTriggerReason(trigger commentAgentTrigger) string {
 	switch trigger.Source {
 	case commentTriggerSourceIssueAssignee:
@@ -2102,6 +2125,9 @@ func (h *Handler) CreateComment(w http.ResponseWriter, r *http.Request) {
 
 	if authorType == "member" {
 		suppressAgentIDs = suppressOpenQuestionAsker(parentComment, req.Content, false, suppressAgentIDs)
+		if actorSource.Valid {
+			suppressAgentIDs = h.suppressRunningAgents(r.Context(), issue.ID, req.Content, suppressAgentIDs)
+		}
 	}
 	createParams := db.CreateCommentParams{
 		ID:               dbid.NewV7(),

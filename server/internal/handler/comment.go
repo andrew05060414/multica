@@ -1717,9 +1717,10 @@ func suppressOpenQuestionAsker(parent *db.Comment, content string, isAnswer bool
 // work on the issue. A run whose own CLI is unusable posts its report through
 // its owner's MCP connection, so the report arrives as a member comment and
 // would start the same agent again after every run (PX-3330). MCP says which
-// client posted, never which run, so every running agent is left alone. Naming
-// an agent or squad still starts it.
-func (h *Handler) suppressRunningAgents(ctx context.Context, issueID pgtype.UUID, content string, suppress []pgtype.UUID) []pgtype.UUID {
+// client posted, never which run: a reply is taken to come from the run that was
+// given the comment it answers, so a leader still hears its workers; otherwise
+// every running agent is left alone. Naming an agent or squad still starts it.
+func (h *Handler) suppressRunningAgents(ctx context.Context, issueID, parentID pgtype.UUID, content string, suppress []pgtype.UUID) []pgtype.UUID {
 	if hasAgentOrSquadMention(util.ParseMentions(content)) {
 		return suppress
 	}
@@ -1728,12 +1729,20 @@ func (h *Handler) suppressRunningAgents(ctx context.Context, issueID pgtype.UUID
 		slog.Warn("listing running agents for an MCP comment failed", "error", err, "issue_id", uuidToString(issueID))
 		return suppress
 	}
+	var running, answering []pgtype.UUID
 	for _, task := range tasks {
-		if task.Status != "queued" {
-			suppress = append(suppress, task.AgentID)
+		if task.Status == "queued" {
+			continue
+		}
+		running = append(running, task.AgentID)
+		if taskCoversReplyParent(task, parentID) {
+			answering = append(answering, task.AgentID)
 		}
 	}
-	return suppress
+	if len(answering) > 0 {
+		running = answering
+	}
+	return append(suppress, running...)
 }
 
 func commentAgentTriggerReason(trigger commentAgentTrigger) string {
@@ -2126,7 +2135,7 @@ func (h *Handler) CreateComment(w http.ResponseWriter, r *http.Request) {
 	if authorType == "member" {
 		suppressAgentIDs = suppressOpenQuestionAsker(parentComment, req.Content, false, suppressAgentIDs)
 		if actorSource.Valid {
-			suppressAgentIDs = h.suppressRunningAgents(r.Context(), issue.ID, req.Content, suppressAgentIDs)
+			suppressAgentIDs = h.suppressRunningAgents(r.Context(), issue.ID, parentID, req.Content, suppressAgentIDs)
 		}
 	}
 	createParams := db.CreateCommentParams{

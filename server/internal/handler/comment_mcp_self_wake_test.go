@@ -50,3 +50,33 @@ func TestMCPCommentDoesNotStartTheAgentAlreadyRunning(t *testing.T) {
 		})
 	}
 }
+
+// A worker's report answers its leader's delegation. A leader that happens to be
+// running must still get it afterwards.
+func TestMCPReportStillReachesARunningLeader(t *testing.T) {
+	f := newSupplementFixture(t, "codex", "running", true)
+	leaderID := dbfx.Agent(t, "Leader", f.runtimeID)
+	leaderTaskID := dbfx.Task(t, leaderID, testutil.Cols{
+		"issue_id":   f.issueID,
+		"runtime_id": f.runtimeID,
+		"status":     "running",
+		"started_at": testutil.Raw("now()"),
+	})
+	dbfx.Exec(t, `UPDATE comment SET author_type = 'agent', author_id = $2 WHERE id = $1`, f.triggerID, leaderID)
+	dbfx.Exec(t, `UPDATE issue SET assignee_type = 'agent', assignee_id = $2, status = 'in_progress' WHERE id = $1`, f.issueID, leaderID)
+	dbfx.Cleanup(t, `DELETE FROM agent_task_queue WHERE issue_id = $1`, f.issueID)
+
+	req := newRequest(http.MethodPost, "/api/issues/"+f.issueID+"/comments", map[string]any{
+		"content":   "Work finished",
+		"parent_id": f.triggerID,
+	})
+	req.Header.Set("X-Actor-Source", "mcp")
+	testutil.Call(t, testHandler.CreateComment, withURLParam(req, "id", f.issueID)).Want(http.StatusCreated)
+	completeTaskViaDaemon(t, f.taskID)
+	completeTaskViaDaemon(t, leaderTaskID)
+	for agentID, want := range map[string]int{leaderID: 2, f.agentID: 1} {
+		if n := dbfx.Count(t, `SELECT count(*) FROM agent_task_queue WHERE issue_id = $1 AND agent_id = $2`, f.issueID, agentID); n != want {
+			t.Errorf("runs of %s = %d, want %d", agentID, n, want)
+		}
+	}
+}

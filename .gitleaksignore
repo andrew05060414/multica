@@ -1,0 +1,3 @@
+# Fake keys in upstream's own redaction tests (public in multica-ai/multica v0.17.1). Checked for PX-3403.
+server/pkg/redact/find_test.go:private-key:28
+server/pkg/redact/find_test.go:private-key:166

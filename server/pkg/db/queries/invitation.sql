@@ -1,6 +1,8 @@
 -- name: CreateInvitation :one
+-- Takes the workspace write fence (see LockWorkspaceForDelete).
 INSERT INTO workspace_invitation (id, workspace_id, inviter_id, invitee_email, invitee_user_id, role, expires_at, project_ids, member_kind)
-VALUES ($1, $2, $3, $4, $5, $6, $7, COALESCE(sqlc.narg('project_ids')::uuid[], '{}'), sqlc.arg(member_kind))
+SELECT $1, $2, $3, $4, $5, $6, $7, COALESCE(sqlc.narg('project_ids')::uuid[], '{}'), sqlc.arg(member_kind)
+WHERE EXISTS (SELECT 1 FROM workspace WHERE workspace.id = $2 FOR KEY SHARE)
 RETURNING *;
 
 -- name: GetInvitation :one

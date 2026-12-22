@@ -38,6 +38,7 @@ export type InboxItemType =
   // System notifications are intentionally issue-less. Keep them in the
   // same Inbox model so read/archive/realtime behavior remains consistent.
   | "autopilot_paused"
+  | "autopilot_run_missed"
   | "autopilot_quota_exceeded"
   // The workspace used its monthly app tool calls; sent to owners and admins.
   | "app_tool_calls_quota_exceeded"

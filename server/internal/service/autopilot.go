@@ -224,9 +224,8 @@ func (s *AutopilotService) AdmitAutopilotWebhookDelivery(
 	}
 
 	// Webhook admission has no member actor → the automation principal is this
-	// trigger's created_by (MUL-6951; see ResolveAutopilotTriggerPrincipal); the
-	// per-run reason code is not surfaced to a human here, so it is dropped.
-	if reason, _, skip := s.shouldSkipDispatch(ctx, autopilot, pgtype.UUID{}, triggerID); skip {
+	// trigger's created_by (MUL-6951; see ResolveAutopilotTriggerPrincipal).
+	if reason, code, skip := s.shouldSkipDispatch(ctx, autopilot, pgtype.UUID{}, triggerID); skip {
 		run, err := s.recordSkippedRun(
 			ctx,
 			autopilot,
@@ -236,6 +235,7 @@ func (s *AutopilotService) AdmitAutopilotWebhookDelivery(
 			pgtype.Timestamptz{},
 			deliveryID,
 			reason,
+			code,
 		)
 		if err != nil {
 			return s.recoverConcurrentWebhookAdmission(
@@ -616,7 +616,7 @@ func (s *AutopilotService) dispatchAutopilot(
 	metering autopilotRunMetering,
 ) (*db.AutopilotRun, dispatch.ReasonCode, error) {
 	if reason, code, skip := s.shouldSkipDispatch(ctx, autopilot, actorUserID, triggerID); skip {
-		run, err := s.recordSkippedRun(ctx, autopilot, triggerID, source, payload, plannedAt, webhookDeliveryID, reason)
+		run, err := s.recordSkippedRun(ctx, autopilot, triggerID, source, payload, plannedAt, webhookDeliveryID, reason, code)
 		return run, code, err
 	}
 
@@ -1325,6 +1325,7 @@ func (s *AutopilotService) SyncRunFromTask(ctx context.Context, task db.AgentTas
 		}
 		s.captureAutopilotRunFailed(autopilot, updatedRun, updatedRun.Source, reason)
 		s.publishRunDone(wsID, updatedRun, "failed")
+		s.notifyRunCutOff(ctx, autopilot, updatedRun, task)
 	}
 }
 
@@ -1420,6 +1421,7 @@ func (s *AutopilotService) settleRunFromDispatchTask(ctx context.Context, run db
 	}
 	s.captureAutopilotRunFailed(autopilot, updatedRun, updatedRun.Source, reason)
 	s.publishRunDone(util.UUIDToString(autopilot.WorkspaceID), updatedRun, "failed")
+	s.notifyRunCutOff(ctx, autopilot, updatedRun, task)
 }
 
 // completeRunFromLinkedIssueTask marks a create_issue run completed once its
@@ -1615,6 +1617,7 @@ func (s *AutopilotService) handleDispatchSkip(ctx context.Context, ap db.Autopil
 	// caught a late readiness regression.
 	s.Queries.UpdateAutopilotLastRunAt(ctx, ap.ID)
 	s.publishRunDone(util.UUIDToString(ap.WorkspaceID), updated, "skipped")
+	s.notifyRunSkipped(ctx, ap, updated, skipErr.code)
 	return run, skipErr.code
 }
 
@@ -1876,6 +1879,7 @@ func (s *AutopilotService) recordSkippedRun(
 	s.Queries.UpdateAutopilotLastRunAt(ctx, autopilot.ID)
 
 	s.publishRunDone(util.UUIDToString(autopilot.WorkspaceID), run, "skipped")
+	s.notifyRunSkipped(ctx, autopilot, run, dispatch.ReasonCode(code.String))
 	return &run, nil
 }
 

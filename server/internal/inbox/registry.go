@@ -57,6 +57,7 @@ var typeGroups = map[string]string{
 	"quick_create_failed":      "",
 	"quick_create_unconfirmed": "",
 	"autopilot_paused":         "",
+	"autopilot_run_missed":     "",
 	"autopilot_quota_exceeded": "",
 	// The workspace used its monthly app calls (MUL-10047); owners and admins.
 	"app_tool_calls_quota_exceeded": "",

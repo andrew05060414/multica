@@ -786,6 +786,8 @@ func TestAutopilotDispatchSkipsWhenRuntimeOffline(t *testing.T) {
 	}
 	t.Cleanup(func() {
 		_, _ = testPool.Exec(context.Background(), `DELETE FROM autopilot WHERE id = $1`, ap.ID)
+		// The skip leaves a missed-run notice on the shared fixture member.
+		_, _ = testPool.Exec(context.Background(), `DELETE FROM inbox_item WHERE details->>'autopilot_id' = $1`, util.UUIDToString(ap.ID))
 	})
 
 	run, err := autopilotSvc.DispatchAutopilot(ctx, ap, seedAutopilotScheduleTrigger(t, queries, ap), "schedule", nil)

@@ -113,6 +113,7 @@
     "quick_create_failed": "에이전트 생성 실패",
     "quick_create_unconfirmed": "에이전트 생성 결과 미확인",
     "autopilot_paused": "자동화 일시 중지됨",
+    "autopilot_run_missed": "자동화 실행 누락",
     "children_done": "하위 태스크가 모두 끝났습니다",
     "project_owner_joined": "소유자가 프로젝트에 참여함",
     "autopilot_quota_exceeded": "자동화 실행 한도 도달",

@@ -727,11 +727,22 @@ func (b *piBackend) Execute(ctx context.Context, prompt string, opts ExecOptions
 				})
 
 			case "tool_execution_end":
-				trySend(msgCh, Message{
-					Type:   MessageToolResult,
-					CallID: evt.ToolCallID,
-					Output: decodePiResult(evt.Result),
-				})
+				msg := Message{Type: MessageToolResult, CallID: evt.ToolCallID}
+				if label == "pi" && evt.IsError && isEditTool(evt.ToolName) {
+					msg.Tool = evt.ToolName
+					msg.Status = "failed"
+					detail := editErrorText(evt.Result)
+					if detail == "" {
+						detail = editErrorText(evt.Error)
+					}
+					if detail == "" {
+						detail = editErrorText(evt.Message)
+					}
+					msg.Output = editFailureOutput(detail)
+				} else {
+					msg.Output = decodePiResult(evt.Result)
+				}
+				trySend(msgCh, msg)
 
 			case "turn_end":
 				msg := decodePiMessage(evt.Message)
@@ -1095,6 +1106,7 @@ type piStreamEvent struct {
 	Args       json.RawMessage `json:"args,omitempty"`
 	Result     json.RawMessage `json:"result,omitempty"`
 	IsError    bool            `json:"isError,omitempty"`
+	Error      json.RawMessage `json:"error,omitempty"`
 
 	// error: Message is a string. turn_end: Message is an object.
 	Message json.RawMessage `json:"message,omitempty"`

@@ -77,6 +77,7 @@ func (c *codexClient) attachTurnHooks(h codexTurnHooks) {
 
 	c.agentMessageStreams = nil
 	c.agentMessageOrder = nil
+	c.patches = nil
 	c.turnCompleted = false
 	c.setActiveTurnID("")
 
@@ -97,6 +98,7 @@ func (c *codexClient) detachTurnHooks() {
 	c.hookMu.Lock()
 	defer c.hookMu.Unlock()
 
+	c.flushPatchResults()
 	c.flushAgentMessageDeltas()
 	c.acceptNotification = func(string, map[string]any) bool { return false }
 	c.onDiscardedNotification = nil
@@ -119,6 +121,7 @@ func (c *codexClient) detachTurnHooks() {
 
 func (c *codexClient) flushAgentMessageDeltasLocked() {
 	c.hookMu.Lock()
+	c.flushPatchResults()
 	c.flushAgentMessageDeltas()
 	c.hookMu.Unlock()
 }

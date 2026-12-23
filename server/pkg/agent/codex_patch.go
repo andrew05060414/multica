@@ -79,7 +79,7 @@ func (c *codexClient) handleRawPatch(item map[string]any) {
 	}
 	switch item["type"] {
 	case "custom_tool_call", "function_call":
-		if item["name"] == "apply_patch" {
+		if item["name"] == "apply_patch" || codexExecCallsApplyPatch(item) {
 			c.patch(id).raw = true
 		}
 	case "custom_tool_call_output", "function_call_output":
@@ -88,7 +88,7 @@ func (c *codexClient) handleRawPatch(item map[string]any) {
 			return
 		}
 		delete(c.patches, id)
-		detail := strings.TrimSpace(codexPatchText(item["output"]))
+		detail := codexScriptError(strings.TrimSpace(codexPatchText(item["output"])))
 		if p.pending != nil {
 			if detail != "" {
 				p.pending.Output += "\n" + redact.Text(detail)
@@ -107,6 +107,29 @@ func (c *codexClient) handleRawPatch(item map[string]any) {
 		c.onMessage(Message{Type: MessageToolUse, Tool: "patch_apply", CallID: id})
 		c.onMessage(Message{Type: MessageToolResult, Tool: "patch_apply", CallID: id, Output: editFailureOutput(detail)})
 	}
+}
+
+// Code mode wraps nested tools in a JavaScript "exec" call, so apply_patch
+// never appears as its own raw call.
+func codexExecCallsApplyPatch(item map[string]any) bool {
+	if item["name"] != "exec" {
+		return false
+	}
+	input := cmp.Or(extractNestedString(item, "input"), extractNestedString(item, "arguments"))
+	return strings.Contains(input, "tools.apply_patch(")
+}
+
+// A failed exec script reports "Script failed ... Script error:\n<error>".
+// Return the nested error so the known-prefix check below still applies.
+func codexScriptError(detail string) string {
+	if !strings.HasPrefix(detail, "Script failed") {
+		return detail
+	}
+	const marker = "Script error:"
+	if i := strings.LastIndex(detail, marker); i >= 0 {
+		return strings.TrimSpace(detail[i+len(marker):])
+	}
+	return detail
 }
 
 func codexPatchText(output any) string {

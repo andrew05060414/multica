@@ -2126,7 +2126,7 @@ func (c *codexClient) startOrResumeThread(ctx context.Context, opts ExecOptions,
 		"developerInstructions":  nil,
 		"compactPrompt":          nil,
 		"includeApplyPatchTool":  nil,
-		"experimentalRawEvents":  false,
+		"experimentalRawEvents":  true, // Verification failures have no fileChange item.
 		"persistExtendedHistory": true,
 	}
 	applyCodexReasoningEffort(startParams, opts.ThinkingLevel)
@@ -2699,6 +2699,7 @@ type codexClient struct {
 	// advanced only after onAgentMessageChunk confirms daemon handoff.
 	agentMessageStreams map[string]*codexAgentMessageStream
 	agentMessageOrder   []string
+	patches             map[string]*codexPatch
 	// now is the clock for agent-text flush pacing; nil means time.Now.
 	now func() time.Time
 
@@ -2792,7 +2793,7 @@ func (g *codexTurnNotificationGate) accept(method string, params map[string]any)
 		}
 		turnID := extractNestedString(params, "turn", "id")
 		return g.turnID == "" || turnID == "" || turnID == g.turnID
-	case method == "thread/status/changed" || method == "error" || method == "hook/completed" || strings.HasPrefix(method, "item/"):
+	case method == "thread/status/changed" || method == "error" || method == "hook/completed" || method == "rawResponseItem/completed" || strings.HasPrefix(method, "item/"):
 		if !g.started {
 			return true
 		}
@@ -3360,7 +3361,7 @@ func (c *codexClient) handleNotification(raw map[string]json.RawMessage) {
 	if c.notificationProtocol != "legacy" {
 		if c.notificationProtocol == "unknown" &&
 			(method == "turn/started" || method == "turn/completed" ||
-				method == "thread/started" || method == "error" || strings.HasPrefix(method, "item/")) {
+				method == "thread/started" || method == "error" || method == "rawResponseItem/completed" || strings.HasPrefix(method, "item/")) {
 			c.notificationProtocol = "raw"
 		}
 
@@ -4001,6 +4002,9 @@ func (c *codexClient) handleRawNotification(method string, params map[string]any
 	}
 
 	switch method {
+	case "rawResponseItem/completed":
+		item, _ := params["item"].(map[string]any)
+		c.handleRawPatch(item)
 	case "turn/plan/updated":
 		// The update_plan tool reports only through this notification, never
 		// as a thread item.
@@ -4073,6 +4077,7 @@ func (c *codexClient) handleRawNotification(method string, params map[string]any
 		// Some cancellation and transport-failure paths do not emit an
 		// item/completed snapshot. Flush the aggregate of every complete delta
 		// notification before publishing the terminal boundary.
+		c.flushPatchResults()
 		c.flushAgentMessageDeltas()
 
 		if c.onTurnDone != nil {
@@ -4294,6 +4299,10 @@ func (c *codexClient) handleItemNotification(method string, params map[string]an
 	if isCodexItemProgressActivity(method, itemType) && c.onSemanticActivity != nil {
 		c.onSemanticActivity(describeCodexItemProgressActivity(method, itemType, itemID))
 	}
+	if method == "item/fileChange/outputDelta" {
+		c.appendPatchDelta(extractNestedString(params, "itemId"), extractNestedString(params, "delta"))
+		return
+	}
 	if item == nil && method != "item/agentMessage/delta" {
 		return
 	}
@@ -4358,16 +4367,7 @@ func (c *codexClient) handleItemNotification(method string, params map[string]an
 		}
 
 	case method == "item/completed" && itemType == "fileChange":
-		status, _ := item["status"].(string)
-		changes := codexNormalizeRawChanges(item["changes"])
-		if c.onMessage != nil {
-			c.onMessage(Message{
-				Type:   MessageToolResult,
-				Tool:   "patch_apply",
-				CallID: itemID,
-				Output: codexPatchResultOutput(codexNormalizePatchStatus(status), changes, "", ""),
-			})
-		}
+		c.completePatch(itemID, item)
 
 	case method == "item/started" && itemType == "mcpToolCall":
 		if c.onMessage != nil {

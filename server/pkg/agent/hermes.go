@@ -2244,6 +2244,7 @@ func (c *hermesClient) handleToolCallUpdate(data json.RawMessage) {
 		Parameters map[string]any    `json:"parameters"`
 		RawOutput  json.RawMessage   `json:"rawOutput"`
 		Output     json.RawMessage   `json:"output"`
+		Error      json.RawMessage   `json:"error"`
 		Content    []json.RawMessage `json:"content"`
 	}
 	if err := json.Unmarshal(data, &msg); err != nil {
@@ -2308,6 +2309,15 @@ func (c *hermesClient) handleToolCallUpdate(data json.RawMessage) {
 	}
 	if output == "" {
 		output = extractACPToolCallText(msg.Content)
+	}
+	if c.cfg.provider == "grok" && msg.Status == "failed" &&
+		(msg.Kind == "edit" || isEditTool(kimiToolNameFromTitle(title)) || (pending != nil && isEditTool(kimiToolNameFromTitle(pending.toolName)))) {
+		if detail := editErrorText(msg.Error); detail != "" {
+			output = detail
+		} else if text := editBlockText(msg.Content); text != "" {
+			output = text
+		}
+		output = editFailureOutput(output)
 	}
 	if c.onMessage != nil {
 		c.onMessage(Message{

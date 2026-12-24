@@ -211,11 +211,6 @@ func writeManagedGitIdentityConfig(b *strings.Builder, gitDir string, gitID *Git
 		// matching; use pushurl + url.<https>.insteadOf so fetch and push both
 		// route over HTTPS (including mixed-case or ssh:// SSH remotes).
 		fmt.Fprintf(b, "[remote \"origin\"]\n\tpushurl = %s\n", quoteGitConfig(gitID.RemoteHTTPSURL))
-		// Map the repository's HTTPS URL to itself. Git applies only the longest
-		// matching insteadOf, so this beats a host-wide rule that turns
-		// https://github.com/ into SSH and would push with the user's own key.
-		httpsRepo := quoteGitConfig(strings.TrimSuffix(gitID.RemoteHTTPSURL, ".git"))
-		fmt.Fprintf(b, "[url %s]\n\tinsteadOf = %s\n", httpsRepo, httpsRepo)
 		seen := make(map[string]struct{})
 		var insteadOfs []string
 		addInsteadOf := func(raw string) {

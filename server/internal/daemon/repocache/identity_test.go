@@ -1179,17 +1179,15 @@ func TestCheckoutManagedBotPreservesUserPrepareCommitMsgHook(t *testing.T) {
 	}
 }
 
-// A host can rewrite every GitHub HTTPS URL to SSH and keep its own hooks
-// directory in the global config, while a dependency install in any worktree
-// (husky) writes core.hooksPath into the shared cache. None of that may move a
-// managed checkout off the Bot's HTTPS credentials or its commit trailer.
-func TestManagedBotOverridesHostGitConfig(t *testing.T) {
+// A dependency install in any worktree (husky) writes core.hooksPath into the
+// shared cache. That may not cost a managed checkout its commit trailer or the
+// host's own global hooks.
+func TestManagedBotIgnoresSharedHooksPath(t *testing.T) {
 	const trailer = "Co-authored-by: Alice <42+alice@users.noreply.github.com>"
 	for _, hostHooks := range []bool{false, true} {
 		t.Run(fmt.Sprintf("global_hooks=%t", hostHooks), func(t *testing.T) {
 			identityTestEnvironment(t)
 			f := newExistingCheckoutFixture(t, false)
-			gitIdentityCommand(t, "config", "--global", "url.git@github.com:.insteadOf", "https://github.com/")
 			hostMarker := filepath.Join(t.TempDir(), "host-hook-ran")
 			if hostHooks {
 				// Like a real global hooks directory: do its own work, then
@@ -1213,9 +1211,6 @@ func TestManagedBotOverridesHostGitConfig(t *testing.T) {
 					AuthorName:      "Emacs (Multica)",
 					AuthorEmail:     "12345+multica[bot]@users.noreply.github.com",
 					DisableSigning:  true,
-					RemoteHTTPSURL:  "https://github.com/acme/demo.git",
-					GitHubOwner:     "acme",
-					GitHubRepo:      "demo",
 					CoAuthorTrailer: trailer,
 				},
 			})
@@ -1224,15 +1219,6 @@ func TestManagedBotOverridesHostGitConfig(t *testing.T) {
 			}
 			gitIdentityCommand(t, "-C", wt.Path, "config", "--local", "core.hooksPath", "frontend/.husky/_")
 
-			if got := gitIdentityCommand(t, "-C", wt.Path, "remote", "get-url", "--push", "origin"); got != "https://github.com/acme/demo.git" {
-				t.Errorf("push URL = %q, want the managed HTTPS URL", got)
-			}
-			// Caches are registered with and without the .git suffix.
-			for _, remote := range []string{"https://github.com/acme/demo.git", "https://github.com/acme/demo"} {
-				if got := gitIdentityCommand(t, "-C", wt.Path, "ls-remote", "--get-url", remote); got != remote {
-					t.Errorf("fetch URL for %s = %q, want it unchanged", remote, got)
-				}
-			}
 			gitIdentityCommand(t, "-C", wt.Path, "commit", "--allow-empty", "-m", "managed commit")
 			if msg := gitIdentityCommand(t, "-C", wt.Path, "log", "-1", "--format=%B"); !strings.Contains(msg, trailer) {
 				t.Errorf("commit message missing triggerer co-author:\n%s", msg)

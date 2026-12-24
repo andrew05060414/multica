@@ -741,6 +741,14 @@ func TestAll14ToolsHappyPathAndActorStamp(t *testing.T) {
 	if squad0["leader_id"] != "ag-0" {
 		t.Fatalf("list_agents_and_squads squad leader_id = %v, want ag-0", squad0["leader_id"])
 	}
+	// Assistants whose client kept an old tool list never see list_members, so the
+	// tools they already have must say who they are signed in as.
+	if asRes["current_user_id"] != "user-1" {
+		t.Fatalf("list_agents_and_squads current_user_id = %v, want user-1", asRes["current_user_id"])
+	}
+	if got := callTool(toolListWorkspaces, map[string]any{})["current_user_id"]; got != "user-1" {
+		t.Fatalf("list_workspaces current_user_id = %v, want user-1", got)
+	}
 
 	// 8b. list_members (must return current_user_id and compact fields without row id or project_ids)
 	memRes := callTool(toolListMembers, map[string]any{})

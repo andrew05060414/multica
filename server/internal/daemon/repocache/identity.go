@@ -87,6 +87,20 @@ func isolateWorktreeIdentityContext(ctx context.Context, barePath, checkoutPath 
 	var config strings.Builder
 	if gitID != nil {
 		writeManagedGitIdentityConfig(&config, gitDir, gitID)
+		if linked {
+			hooksPath, err := hostHooksPathContext(ctx, checkoutPath)
+			if err != nil {
+				return err
+			}
+			if hooksPath == "" {
+				hooksPath = filepath.Join(barePath, "hooks")
+			}
+			// Linked worktrees share the cache's config, so a dependency install
+			// (husky) in one of them points core.hooksPath at a directory the
+			// others do not have, and Git then silently skips every hook. Pin the
+			// directory this worktree would use without that shared value.
+			fmt.Fprintf(&config, "[core]\n\thooksPath = %s\n", quoteGitConfig(filepath.ToSlash(hooksPath)))
+		}
 		if err := writeManagedCommitTrailer(gitDir, gitID.CoAuthorTrailer); err != nil {
 			return fmt.Errorf("write worktree commit trailer: %w", err)
 		}
@@ -156,6 +170,24 @@ func resolveAbsoluteGitDirContext(ctx context.Context, checkoutPath string) (str
 	return strings.TrimSpace(string(out)), nil
 }
 
+// hostHooksPathContext returns the user's global or system core.hooksPath, or ""
+// when neither sets one. Repository-level values are ignored.
+func hostHooksPathContext(ctx context.Context, checkoutPath string) (string, error) {
+	out, err := runGitOutputContext(ctx, "-C", checkoutPath, "config", "--null", "--show-scope", "--includes", "--type=path", "--get-all", "core.hooksPath")
+	var exitErr *exec.ExitError
+	if err != nil && !(errors.As(err, &exitErr) && exitErr.ExitCode() == 1) {
+		return "", fmt.Errorf("read host hooks path: %w", err)
+	}
+	hooksPath := ""
+	fields := strings.Split(string(out), "\x00")
+	for i := 0; i+1 < len(fields); i += 2 {
+		if fields[i] == "global" || fields[i] == "system" {
+			hooksPath = fields[i+1]
+		}
+	}
+	return hooksPath, nil
+}
+
 func writeManagedGitIdentityConfig(b *strings.Builder, gitDir string, gitID *GitIdentityConfig) {
 	authorName := strings.TrimSpace(gitID.AuthorName)
 	authorEmail := strings.TrimSpace(gitID.AuthorEmail)
@@ -179,6 +211,11 @@ func writeManagedGitIdentityConfig(b *strings.Builder, gitDir string, gitID *Git
 		// matching; use pushurl + url.<https>.insteadOf so fetch and push both
 		// route over HTTPS (including mixed-case or ssh:// SSH remotes).
 		fmt.Fprintf(b, "[remote \"origin\"]\n\tpushurl = %s\n", quoteGitConfig(gitID.RemoteHTTPSURL))
+		// Map the repository's HTTPS URL to itself. Git applies only the longest
+		// matching insteadOf, so this beats a host-wide rule that turns
+		// https://github.com/ into SSH and would push with the user's own key.
+		httpsRepo := quoteGitConfig(strings.TrimSuffix(gitID.RemoteHTTPSURL, ".git"))
+		fmt.Fprintf(b, "[url %s]\n\tinsteadOf = %s\n", httpsRepo, httpsRepo)
 		seen := make(map[string]struct{})
 		var insteadOfs []string
 		addInsteadOf := func(raw string) {

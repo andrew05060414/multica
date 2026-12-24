@@ -1178,3 +1178,68 @@ func TestCheckoutManagedBotPreservesUserPrepareCommitMsgHook(t *testing.T) {
 		t.Fatalf("Managed Bot isolated checkout overwrote custom user hook:\nwant: %q\ngot:  %q", userHook, string(gotIso))
 	}
 }
+
+// A host can rewrite every GitHub HTTPS URL to SSH and keep its own hooks
+// directory in the global config, while a dependency install in any worktree
+// (husky) writes core.hooksPath into the shared cache. None of that may move a
+// managed checkout off the Bot's HTTPS credentials or its commit trailer.
+func TestManagedBotOverridesHostGitConfig(t *testing.T) {
+	const trailer = "Co-authored-by: Alice <42+alice@users.noreply.github.com>"
+	for _, hostHooks := range []bool{false, true} {
+		t.Run(fmt.Sprintf("global_hooks=%t", hostHooks), func(t *testing.T) {
+			identityTestEnvironment(t)
+			f := newExistingCheckoutFixture(t, false)
+			gitIdentityCommand(t, "config", "--global", "url.git@github.com:.insteadOf", "https://github.com/")
+			hostMarker := filepath.Join(t.TempDir(), "host-hook-ran")
+			if hostHooks {
+				// Like a real global hooks directory: do its own work, then
+				// chain to the repository hook Git would otherwise have run.
+				hooks := t.TempDir()
+				script := "#!/bin/sh\n: > " + shellSingleQuoted(filepath.ToSlash(hostMarker)) +
+					"\nexec \"$(git rev-parse --git-common-dir)/hooks/prepare-commit-msg\" \"$@\"\n"
+				if err := os.WriteFile(filepath.Join(hooks, "prepare-commit-msg"), []byte(script), 0o755); err != nil {
+					t.Fatal(err)
+				}
+				gitIdentityCommand(t, "config", "--global", "core.hooksPath", filepath.ToSlash(hooks))
+			}
+
+			wt, err := f.cache.CreateWorktree(WorktreeParams{
+				WorkspaceID: "ws-1",
+				RepoURL:     f.source,
+				WorkDir:     t.TempDir(),
+				AgentName:   "Emacs",
+				TaskID:      firstTaskID,
+				GitIdentity: &GitIdentityConfig{
+					AuthorName:      "Emacs (Multica)",
+					AuthorEmail:     "12345+multica[bot]@users.noreply.github.com",
+					DisableSigning:  true,
+					RemoteHTTPSURL:  "https://github.com/acme/demo.git",
+					GitHubOwner:     "acme",
+					GitHubRepo:      "demo",
+					CoAuthorTrailer: trailer,
+				},
+			})
+			if err != nil {
+				t.Fatalf("CreateWorktree: %v", err)
+			}
+			gitIdentityCommand(t, "-C", wt.Path, "config", "--local", "core.hooksPath", "frontend/.husky/_")
+
+			if got := gitIdentityCommand(t, "-C", wt.Path, "remote", "get-url", "--push", "origin"); got != "https://github.com/acme/demo.git" {
+				t.Errorf("push URL = %q, want the managed HTTPS URL", got)
+			}
+			// Caches are registered with and without the .git suffix.
+			for _, remote := range []string{"https://github.com/acme/demo.git", "https://github.com/acme/demo"} {
+				if got := gitIdentityCommand(t, "-C", wt.Path, "ls-remote", "--get-url", remote); got != remote {
+					t.Errorf("fetch URL for %s = %q, want it unchanged", remote, got)
+				}
+			}
+			gitIdentityCommand(t, "-C", wt.Path, "commit", "--allow-empty", "-m", "managed commit")
+			if msg := gitIdentityCommand(t, "-C", wt.Path, "log", "-1", "--format=%B"); !strings.Contains(msg, trailer) {
+				t.Errorf("commit message missing triggerer co-author:\n%s", msg)
+			}
+			if _, err := os.Stat(hostMarker); hostHooks && err != nil {
+				t.Errorf("host global hook did not run: %v", err)
+			}
+		})
+	}
+}

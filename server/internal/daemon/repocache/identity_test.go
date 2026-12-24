@@ -1178,3 +1178,54 @@ func TestCheckoutManagedBotPreservesUserPrepareCommitMsgHook(t *testing.T) {
 		t.Fatalf("Managed Bot isolated checkout overwrote custom user hook:\nwant: %q\ngot:  %q", userHook, string(gotIso))
 	}
 }
+
+// A dependency install in any worktree (husky) writes core.hooksPath into the
+// shared cache. That may not cost a managed checkout its commit trailer or the
+// host's own global hooks.
+func TestManagedBotIgnoresSharedHooksPath(t *testing.T) {
+	const trailer = "Co-authored-by: Alice <42+alice@users.noreply.github.com>"
+	for _, hostHooks := range []bool{false, true} {
+		t.Run(fmt.Sprintf("global_hooks=%t", hostHooks), func(t *testing.T) {
+			identityTestEnvironment(t)
+			f := newExistingCheckoutFixture(t, false)
+			hostMarker := filepath.Join(t.TempDir(), "host-hook-ran")
+			if hostHooks {
+				// Like a real global hooks directory: do its own work, then
+				// chain to the repository hook Git would otherwise have run.
+				hooks := t.TempDir()
+				script := "#!/bin/sh\n: > " + shellSingleQuoted(filepath.ToSlash(hostMarker)) +
+					"\nexec \"$(git rev-parse --git-common-dir)/hooks/prepare-commit-msg\" \"$@\"\n"
+				if err := os.WriteFile(filepath.Join(hooks, "prepare-commit-msg"), []byte(script), 0o755); err != nil {
+					t.Fatal(err)
+				}
+				gitIdentityCommand(t, "config", "--global", "core.hooksPath", filepath.ToSlash(hooks))
+			}
+
+			wt, err := f.cache.CreateWorktree(WorktreeParams{
+				WorkspaceID: "ws-1",
+				RepoURL:     f.source,
+				WorkDir:     t.TempDir(),
+				AgentName:   "Emacs",
+				TaskID:      firstTaskID,
+				GitIdentity: &GitIdentityConfig{
+					AuthorName:      "Emacs (Multica)",
+					AuthorEmail:     "12345+multica[bot]@users.noreply.github.com",
+					DisableSigning:  true,
+					CoAuthorTrailer: trailer,
+				},
+			})
+			if err != nil {
+				t.Fatalf("CreateWorktree: %v", err)
+			}
+			gitIdentityCommand(t, "-C", wt.Path, "config", "--local", "core.hooksPath", "frontend/.husky/_")
+
+			gitIdentityCommand(t, "-C", wt.Path, "commit", "--allow-empty", "-m", "managed commit")
+			if msg := gitIdentityCommand(t, "-C", wt.Path, "log", "-1", "--format=%B"); !strings.Contains(msg, trailer) {
+				t.Errorf("commit message missing triggerer co-author:\n%s", msg)
+			}
+			if _, err := os.Stat(hostMarker); hostHooks && err != nil {
+				t.Errorf("host global hook did not run: %v", err)
+			}
+		})
+	}
+}

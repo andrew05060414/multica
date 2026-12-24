@@ -60,6 +60,9 @@ func TestGitCredentialHandler_ReturnsManagedToken(t *testing.T) {
 		if req["repo_url"] != "https://github.com/acme/demo.git" {
 			t.Fatalf("unexpected repo_url: %q", req["repo_url"])
 		}
+		if req["agent_id"] != "agent-1" {
+			t.Fatalf("unexpected agent_id: %q", req["agent_id"])
+		}
 		w.Header().Set("Content-Type", "application/json")
 		_ = json.NewEncoder(w).Encode(GitHubRepoTokenResponse{
 			Managed:  true,
@@ -75,6 +78,7 @@ func TestGitCredentialHandler_ReturnsManagedToken(t *testing.T) {
 	d := newTestDaemonForHealth(t, server.URL)
 	d.registerActiveRepoCheckoutTask("mat_task_token", activeRepoCheckoutTask{
 		WorkspaceID: "ws-1",
+		AgentID:     "agent-1",
 		TaskID:      "task-1",
 		AgentName:   "Emacs",
 		WorkDir:     t.TempDir(),

@@ -5065,6 +5065,9 @@ func (h *Handler) buildClaimedTaskResponse(r *http.Request, task *db.AgentTaskQu
 				// slow or unreachable GitHub API never stalls batch claiming; live
 				// calibration runs at repo checkout in IssueDaemonGitHubRepoToken.
 				resp.GitHubBotName, resp.GitHubBotEmail = githubBotIdentityCached()
+				if app := loadGitHubAgentApp(task.AgentID); app != nil {
+					resp.GitHubBotName, resp.GitHubBotEmail = app.identity()
+				}
 			}
 		}
 	} else {
@@ -5211,6 +5214,9 @@ func (h *Handler) buildClaimedTaskResponse(r *http.Request, task *db.AgentTaskQu
 		resp.InitiatorGitHubLogin = originator.GitHubLogin
 		resp.InitiatorGitName = originator.GitName
 		resp.InitiatorGitEmail = originator.GitEmail
+	}
+	if resp.AgentGitIdentityMode == AgentGitIdentityModeBot && resp.InitiatorGitEmail == "" {
+		resp.InitiatorGitName, resp.InitiatorGitEmail = h.workspaceOwnerGitIdentity(r.Context(), parseUUID(resp.WorkspaceID))
 	}
 
 	return resp, deliveredCommentIDs, issueSnapshot, agentSkillCount, builtinSkillCount, nil

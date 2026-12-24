@@ -882,6 +882,9 @@ func (h *Handler) handleGitHubUserIdentityCallback(w http.ResponseWriter, r *htt
 type daemonGitHubRepoTokenRequest struct {
 	RepoURL  string   `json:"repo_url,omitempty"`
 	RepoURLs []string `json:"repo_urls,omitempty"`
+	// AgentID is the agent running the task; an agent with its own GitHub App
+	// gets that App's token. Older daemons omit it.
+	AgentID string `json:"agent_id,omitempty"`
 }
 
 type daemonGitHubRepoTokenResponse struct {
@@ -1112,6 +1115,13 @@ func (h *Handler) IssueDaemonGitHubRepoToken(w http.ResponseWriter, r *http.Requ
 		return
 	}
 
+	if resp, ok := h.issueAgentAppRepositoriesToken(r.Context(), workspaceID, req.AgentID, commonOwner, repos); ok {
+		if len(repos) == 1 {
+			resp.Repo = repos[0]
+		}
+		writeJSON(w, http.StatusOK, resp)
+		return
+	}
 	token, err := h.issueWorkspaceRepositoriesToken(r.Context(), workspaceID, commonOwner, repos)
 	if err != nil {
 		if errors.Is(err, qoderruntime.ErrGitHubAppNotCovered) {

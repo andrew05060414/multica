@@ -777,9 +777,17 @@ func signGitHubAppJWT(now time.Time) (string, error) {
 	if appID == "" || pemKey == "" {
 		return "", nil
 	}
+	signed, err := signGitHubAppJWTFor(appID, pemKey, now)
+	if err != nil {
+		return "", fmt.Errorf("GITHUB_APP_PRIVATE_KEY: %w", err)
+	}
+	return signed, nil
+}
+
+func signGitHubAppJWTFor(appID, pemKey string, now time.Time) (string, error) {
 	key, err := jwt.ParseRSAPrivateKeyFromPEM([]byte(pemKey))
 	if err != nil {
-		return "", fmt.Errorf("parse GITHUB_APP_PRIVATE_KEY: %w", err)
+		return "", fmt.Errorf("parse App private key: %w", err)
 	}
 	// GitHub allows JWTs valid for up to 10 minutes. We back-date `iat`
 	// by 60 seconds to absorb modest clock skew between us and GitHub

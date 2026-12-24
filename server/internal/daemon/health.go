@@ -863,7 +863,7 @@ func (d *Daemon) repoCheckoutHandler() http.HandlerFunc {
 		var managedToken *managedRepoToken
 		checkoutCtx := r.Context()
 		if d.client != nil {
-			managedToken = &managedRepoToken{client: d.client, workspaceID: req.WorkspaceID}
+			managedToken = &managedRepoToken{client: d.client, workspaceID: req.WorkspaceID, agentID: activeTask.AgentID}
 			checkoutCtx = repocache.WithRemoteAuth(checkoutCtx, d.managedCacheRemoteAuth(managedToken, activeTask, req.URL))
 		}
 
@@ -1112,7 +1112,7 @@ func (d *Daemon) gitCredentialHandler() http.HandlerFunc {
 			return
 		}
 		repoURL := "https://github.com/" + repoPath
-		tokenResp, err := d.client.IssueGitHubRepoToken(r.Context(), activeTask.WorkspaceID, repoURL)
+		tokenResp, err := d.client.IssueGitHubRepoToken(r.Context(), activeTask.WorkspaceID, activeTask.AgentID, repoURL)
 		if err != nil {
 			d.logger.Warn("git credential helper: token fetch failed",
 				"workspace_id", activeTask.WorkspaceID,

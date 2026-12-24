@@ -1573,19 +1573,23 @@ type GitHubRepoTokenResponse struct {
 // IssueGitHubRepoToken requests a short-lived single-repository GitHub App
 // installation token for Managed Bot Git identity. Older servers that predate
 // the endpoint return 404/405, which degrades cleanly to Managed=false.
-func (c *Client) IssueGitHubRepoToken(ctx context.Context, workspaceID, repoURL string) (*GitHubRepoTokenResponse, error) {
-	return c.IssueGitHubReposToken(ctx, workspaceID, []string{repoURL})
+func (c *Client) IssueGitHubRepoToken(ctx context.Context, workspaceID, agentID, repoURL string) (*GitHubRepoTokenResponse, error) {
+	return c.IssueGitHubReposToken(ctx, workspaceID, agentID, []string{repoURL})
 }
 
 // IssueGitHubReposToken requests a short-lived GitHub App installation token
 // scoped to one or more repositories sharing the same workspace installation.
-func (c *Client) IssueGitHubReposToken(ctx context.Context, workspaceID string, repoURLs []string) (*GitHubRepoTokenResponse, error) {
+// agentID lets the server use the agent's own GitHub App when it has one.
+func (c *Client) IssueGitHubReposToken(ctx context.Context, workspaceID, agentID string, repoURLs []string) (*GitHubRepoTokenResponse, error) {
 	var resp GitHubRepoTokenResponse
 	body := map[string]any{}
 	if len(repoURLs) == 1 {
 		body["repo_url"] = repoURLs[0]
 	} else {
 		body["repo_urls"] = repoURLs
+	}
+	if agentID != "" {
+		body["agent_id"] = agentID
 	}
 	err := c.postJSON(ctx, fmt.Sprintf("/api/daemon/workspaces/%s/github/repo-token", workspaceID), body, &resp)
 	if err != nil {

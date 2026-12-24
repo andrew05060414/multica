@@ -3903,7 +3903,7 @@ func (d *Daemon) resolveTaskManagedGitHubToken(ctx context.Context, task Task) (
 	}
 	tokCtx, cancel := context.WithTimeout(ctx, 5*time.Second)
 	defer cancel()
-	resp, err := d.client.IssueGitHubReposToken(tokCtx, task.WorkspaceID, candidates)
+	resp, err := d.client.IssueGitHubReposToken(tokCtx, task.WorkspaceID, task.AgentID, candidates)
 	if err != nil || resp == nil || !resp.Managed {
 		return "", true
 	}

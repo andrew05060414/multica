@@ -1,0 +1,4 @@
+# Fake keys in upstream's own tests (public in multica-ai/multica v0.17.2). Checked for PX-3492.
+packages/views/chat/components/chat-message-list.autoscroll.test.tsx:generic-api-key:986
+packages/views/chat/components/chat-message-list.autoscroll.test.tsx:generic-api-key:1003
+server/pkg/redact/redact_prose_test.go:generic-api-key:139

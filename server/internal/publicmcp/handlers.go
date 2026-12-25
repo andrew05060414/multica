@@ -270,7 +270,10 @@ func (s *Service) handleListWorkspaces(ctx context.Context, cc *callContext) (an
 	if len(list) == 1 {
 		ws = list[0]
 	}
+	// Some clients keep the tool list from the day they connected and never see
+	// list_members, so the tools they do have say who the caller is.
 	return map[string]any{
+		"current_user_id":  cc.pat.UserID,
 		"workspaces":       list,
 		"locked_workspace": cc.urlWorkspace != "" || cc.pat.WorkspaceID != "",
 	}, ws, nil
@@ -802,9 +805,10 @@ func (s *Service) handleListAgentsAndSquads(ctx context.Context, cc *callContext
 		return nil, err
 	}
 	return map[string]any{
-		"workspace": ws.Slug,
-		"agents":    nonNilSlice(agents),
-		"squads":    nonNilSlice(squads),
+		"current_user_id": cc.pat.UserID,
+		"workspace":       ws.Slug,
+		"agents":          nonNilSlice(agents),
+		"squads":          nonNilSlice(squads),
 	}, nil
 }
 

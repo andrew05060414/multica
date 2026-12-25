@@ -24,19 +24,19 @@ const (
 // not be posted on the issue. The request is the triggering comment, or the
 // issue description for a run no comment started. A run that also carries other
 // comments answers them, so it is never quiet. A lookup failure posts.
-func (s *TaskService) quietFinalResponse(ctx context.Context, task db.AgentTaskQueue, output string) bool {
+func quietFinalResponse(ctx context.Context, q *db.Queries, task db.AgentTaskQueue, output string) bool {
 	if !isQuietFinalAnswer(output) || len(task.CoalescedCommentIds) > 0 {
 		return false
 	}
 	var request string
 	if task.TriggerCommentID.Valid {
-		comment, err := s.Queries.GetComment(ctx, task.TriggerCommentID)
+		comment, err := q.GetComment(ctx, task.TriggerCommentID)
 		if err != nil {
 			return false
 		}
 		request = comment.Content
 	} else {
-		issue, err := s.Queries.GetIssue(ctx, task.IssueID)
+		issue, err := q.GetIssue(ctx, task.IssueID)
 		if err != nil {
 			return false
 		}

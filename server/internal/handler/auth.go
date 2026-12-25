@@ -595,6 +595,10 @@ func (h *Handler) VerifyCode(w http.ResponseWriter, r *http.Request) {
 		obsmetrics.RecordEvent(h.Analytics, h.Metrics, analytics.Signup(uuidToString(user.ID), user.Email, signupSourceFromRequest(r)))
 	}
 
+	if h.requireSecondFactorForLogin(w, r, user, firstFactorEmail) {
+		return
+	}
+
 	tokenString, err := h.issueJWT(user)
 	if err != nil {
 		if errors.Is(err, auth.ErrTemporarilyDisabledUser) {
@@ -873,6 +877,10 @@ func (h *Handler) GoogleLogin(w http.ResponseWriter, r *http.Request) {
 		if err == nil {
 			user = updated
 		}
+	}
+
+	if h.requireSecondFactorForLogin(w, r, user, firstFactorGoogle) {
+		return
 	}
 
 	tokenString, err := h.issueJWT(user)
